@@ -22,6 +22,7 @@ var spawn_timer: float = 0.0
 var paused: bool = false
 var speed_scale: float = 1.0
 var _kills: int = 0
+var leaked: int = 0  # V0.4.2 经济试玩：抵达核心的敌人数量
 var _elapsed: float = 0.0
 var _core_pulse: float = 0.0
 var _hover_rubble: Node3D = null
@@ -34,6 +35,15 @@ var build_preview_ring: MeshInstance3D = null
 var build_preview_mat: StandardMaterial3D = null
 var _preview_type: String = ""
 var _preview_slot: int = -1
+
+# V0.4 地形改造状态机
+enum TerrainMode { NONE, WALL, DEMOLISH }
+var terrain_mode: int = TerrainMode.NONE
+var terrain_op_cell: Vector2i = Vector2i(-1, -1)
+var terrain_op_info: Dictionary = {}
+var _terrain_hover_cell: Vector2i = Vector2i(-1, -1)
+# V0.4.2 GUI 采集钩子：默认 -1 关闭；仅自动化截图时强制悬停格，玩家操作不受影响
+var capture_hover_cell: Vector2i = Vector2i(-1, -1)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -59,12 +69,17 @@ func _ready() -> void:
 	ui.speed_toggled.connect(_on_speed_toggled)
 	ui.wave_start_requested.connect(_on_wave_start_requested)
 	ui.restart_requested.connect(_on_restart)
+	ui.terrain_mode_requested.connect(_on_terrain_mode_requested)
+	ui.terrain_confirm_requested.connect(_on_terrain_confirm_requested)
+	ui.terrain_cancel_requested.connect(_on_terrain_cancel_requested)
+	ui.route_toggle_requested.connect(_on_route_toggle_requested)
 	_refresh_hud()
 
 func _process(delta: float) -> void:
 	# 预览属于规划反馈：暂停时也跟随鼠标更新，便于暂停状态下规划建造
 	if not game_over:
 		_update_build_preview()
+		_update_terrain_preview()
 	if game_over or paused:
 		return
 	_elapsed += delta
@@ -98,8 +113,12 @@ func _update_rubble_hover() -> void:
 		_hover_rubble = hit
 		if is_instance_valid(hit):
 			_set_rubble_highlight(hit, true)
-	if is_instance_valid(hit):
-		ui.lbl_status.text = "可拆除废墟 · 点击 +20 金"
+	if terrain_mode == TerrainMode.NONE:
+		# 非地形模式下保留旧提示；地形模式下由更详细的预览提示接管
+		if is_instance_valid(hit):
+			ui.set_status_override("可拆除废墟 · 点击 +20 金")
+		else:
+			ui.clear_status_override()
 
 func _set_rubble_highlight(node: Node3D, on: bool) -> void:
 	var mark := node.get_node_or_null("Mark")
@@ -161,6 +180,10 @@ func _spawn_enemy(type: String) -> void:
 func _start_wave() -> void:
 	if wave_index >= C.WAVES.size() or game_over:
 		return
+	# 战斗开始时自动退出地形编辑模式，清理所有未提交预览，并锁住工具按钮
+	_cancel_terrain_mode()
+	_discard_terrain_preview()
+	ui.set_terrain_enabled(false)
 	wave_index += 1
 	wave_active = true
 	spawn_queue.clear()
@@ -180,6 +203,7 @@ func _finish_wave() -> void:
 		_end_game(true)
 	else:
 		prep_timer = C.PREP_TIME
+		ui.set_terrain_enabled(true)
 		gold += 40
 		_show_toast("第 %d 波结束 · 奖励 40 金" % wave_index)
 
@@ -197,6 +221,7 @@ func _on_enemy_died(enemy: DetourEnemy) -> void:
 
 func _on_enemy_reached_core(enemy: DetourEnemy) -> void:
 	core_hp -= enemy.core_damage
+	leaked += 1
 	_core_pulse = 0.5
 	spawn_explosion(enemy.global_position, false)
 	enemies.erase(enemy)
@@ -211,14 +236,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
+			_cancel_terrain_mode()
 			_cancel_build_mode()
 			return
 		if event.button_index != MOUSE_BUTTON_LEFT:
+			return
+		# V0.4.2: HUD/底栏/面板独占鼠标，点击不得穿透到地图
+		if ui.is_pointer_over_ui():
 			return
 		ui.hide_menus()
 		var screen := get_viewport().get_mouse_position()
 		var ground := _screen_to_ground(screen)
 		if ground == Vector3.INF:
+			return
+		if terrain_mode != TerrainMode.NONE:
+			_handle_terrain_click(ground)
 			return
 		_handle_world_click(ground, screen)
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -233,8 +265,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			ui.select_build_type("tesla")
 			return
 		elif event.keycode == KEY_ESCAPE:
+			_cancel_terrain_mode()
 			_cancel_build_mode()
 			ui.hide_menus()
+			return
+		elif event.keycode == KEY_W:
+			_on_terrain_mode_requested("wall")
+			return
+		elif event.keycode == KEY_D:
+			_on_terrain_mode_requested("demolish")
+			return
+		elif event.keycode == KEY_R:
+			_on_route_toggle_requested()
 			return
 		elif event.keycode == KEY_SPACE:
 			ui._on_pause()
@@ -269,7 +311,12 @@ func _handle_world_click(ground: Vector3, screen: Vector2) -> void:
 		return
 	var rubble := _rubble_near(ground)
 	if rubble != null:
-		_try_clear_rubble(rubble)
+		# 未选择地形工具时保留原有"点击废墟直接拆除"交互
+		var cell := _world_to_cell(rubble.global_position)
+		if path_manager.grid.can_clear_rubble(cell):
+			_execute_terrain("clear_rubble", cell)
+		else:
+			_try_clear_rubble(rubble)
 		return
 	var pad_slot := _pad_near(ground)
 	if pad_slot >= 0:
@@ -377,6 +424,247 @@ func _update_build_preview() -> void:
 			rm.emission = tint
 	_preview_slot = slot
 
+# ============================================================
+# V0.4 地形改造：预览 → 校验 → 确认状态机
+# ============================================================
+static func _world_to_cell(pos: Vector3) -> Vector2i:
+	return Vector2i(
+		roundi(pos.x / C.CELL + (C.GRID_W - 1) * 0.5),
+		roundi(pos.z / C.CELL + (C.GRID_H - 1) * 0.5))
+
+func _terrain_editable() -> bool:
+	return not game_over and not wave_active
+
+func _on_terrain_mode_requested(mode: String) -> void:
+	if game_over:
+		return
+	if terrain_mode != TerrainMode.NONE and _mode_name(terrain_mode) == mode:
+		_cancel_terrain_mode()
+		return
+	if wave_active or not ui.terrain_enabled:
+		_show_toast("战斗中禁止地形改造 · 请等待准备阶段")
+		return
+	_cancel_build_mode()
+	terrain_mode = TerrainMode.WALL if mode == "wall" else TerrainMode.DEMOLISH
+	ui.set_terrain_mode(mode)
+	terrain_op_cell = Vector2i(-1, -1)
+	terrain_op_info = {}
+	world.clear_predicted_route()
+	world.hide_wall_preview()
+	world.hide_rubble_outline()
+	world.hide_hover_cell()
+	ui.clear_status_override()
+	_show_toast("建墙模式 · 悬停战术格预览，W/ESC/右键取消" if mode == "wall"
+		else "拆除模式 · 悬停废墟查看预览，D/ESC/右键取消")
+
+static func _mode_name(mode: int) -> String:
+	return "wall" if mode == TerrainMode.WALL else "demolish"
+
+func _cancel_terrain_mode() -> void:
+	if terrain_mode == TerrainMode.NONE:
+		return
+	terrain_mode = TerrainMode.NONE
+	terrain_op_cell = Vector2i(-1, -1)
+	terrain_op_info = {}
+	_terrain_hover_cell = Vector2i(-1, -1)
+	ui.set_terrain_mode("")
+	ui.hide_terrain_panel()
+	ui.clear_status_override()
+	world.clear_predicted_route()
+	world.hide_wall_preview()
+	world.hide_rubble_outline()
+	world.hide_hover_cell()
+
+# 取消未提交预览（开始波次/结束/重开时调用）
+func _discard_terrain_preview() -> void:
+	terrain_op_cell = Vector2i(-1, -1)
+	terrain_op_info = {}
+	_terrain_hover_cell = Vector2i(-1, -1)
+	ui.hide_terrain_panel()
+	ui.clear_status_override()
+	world.clear_predicted_route()
+	world.hide_wall_preview()
+	world.hide_rubble_outline()
+	world.hide_hover_cell()
+
+func _clear_terrain_hover_visuals() -> void:
+	terrain_op_cell = Vector2i(-1, -1)
+	terrain_op_info = {}
+	world.hide_wall_preview()
+	world.hide_rubble_outline()
+	world.hide_hover_cell()
+	world.clear_predicted_route()
+	ui.hide_terrain_panel()
+	ui.clear_status_override()
+
+func _update_terrain_preview() -> void:
+	if terrain_mode == TerrainMode.NONE:
+		return
+	if wave_active or game_over:
+		_cancel_terrain_mode()
+		return
+	var ground := _screen_to_ground(get_viewport().get_mouse_position())
+	if ground == Vector3.INF:
+		_clear_terrain_hover_visuals()
+		return
+	var cell := _world_to_cell(ground)
+	if capture_hover_cell.x >= 0:
+		cell = capture_hover_cell
+	if not path_manager.grid.in_bounds(cell):
+		_clear_terrain_hover_visuals()
+		return
+	_terrain_hover_cell = cell
+	var wall_n: int = int(path_manager.grid.wall_count())
+
+	if terrain_mode == TerrainMode.WALL:
+		var op := "remove_wall" if path_manager.grid.is_wall(cell) else "build_wall"
+		var info := path_manager.preview_terrain_change(op, cell)
+		terrain_op_cell = cell
+		terrain_op_info = info
+		world.hide_rubble_outline()
+		if op == "remove_wall":
+			world.hide_wall_preview()
+			world.clear_predicted_route()
+			world.show_hover_cell(cell, C.C_CYAN)
+			ui.show_terrain_panel(op, cell, info, gold, wall_n)
+			ui.set_status_override("拆除自建墙 (%d,%d) · 无金币返还" % [cell.x, cell.y])
+		else:
+			var ok := bool(info["ok"])
+			var state := "invalid"
+			var tint: Color = C.C_RED
+			if ok:
+				if absf(float(info["delta"])) < 0.01:
+					state = "noop"
+					tint = C.C_YELLOW
+				else:
+					state = "change"
+					tint = Color(0.16, 0.92, 0.72)
+			world.show_wall_preview(cell, state)
+			world.show_hover_cell(cell, tint)
+			world.draw_predicted_route(info["path"] if ok else [])
+			ui.show_terrain_panel(op, cell, info, gold, wall_n)
+			var now_len: int = int(path_manager.get_path_length())
+			var new_len: int = int(info["length"]) if ok else now_len
+			var change: int = int(info["delta"]) if ok else 0
+			var state_text := "非法 · %s" % String(info["reason"]) if not ok else (
+				"合法但路线不变" if state == "noop" else "合法 · 会改道")
+			ui.set_status_override("建墙 (%d,%d) · %s · 路线 %d→%d (%+d)" % [
+				cell.x, cell.y, state_text, now_len, new_len, change])
+
+	elif terrain_mode == TerrainMode.DEMOLISH:
+		if path_manager.grid.can_clear_rubble(cell):
+			var info := path_manager.preview_terrain_change("clear_rubble", cell)
+			terrain_op_cell = cell
+			terrain_op_info = info
+			world.hide_wall_preview()
+			world.show_rubble_outline(cell)
+			world.show_hover_cell(cell, C.C_ORANGE)
+			world.draw_predicted_route(info["path"])
+			ui.show_terrain_panel("clear_rubble", cell, info, gold, wall_n)
+			ui.set_status_override("拆除废墟 (%d,%d) · 回收 +%d 金 · 路线 %d→%d (%+d)" % [
+				cell.x, cell.y, C.RUBBLE_REWARD,
+				int(path_manager.get_path_length()), int(info["length"]), int(info["delta"])])
+		else:
+			_clear_terrain_hover_visuals()
+
+func _handle_terrain_click(ground: Vector3) -> void:
+	if not _terrain_editable():
+		_show_toast("仅准备阶段可改造地形")
+		return
+	var cell := _world_to_cell(ground)
+	if not path_manager.grid.in_bounds(cell):
+		return
+	if terrain_mode == TerrainMode.WALL:
+		if path_manager.grid.is_wall(cell):
+			_execute_terrain("remove_wall", cell)
+			return
+		var info := path_manager.preview_terrain_change("build_wall", cell)
+		if not bool(info["ok"]):
+			var reason := String(info["reason"])
+			ui.set_status_override("非法 · " + reason)
+			_show_toast(reason)
+			return
+		# 金币与上限校验统一在 _execute_terrain 内完成，避免不同入口两套规则
+		_execute_terrain("build_wall", cell)
+	elif terrain_mode == TerrainMode.DEMOLISH:
+		if path_manager.grid.can_clear_rubble(cell):
+			# 点击废墟 = 选中并展示拆除预览，等待确认
+			terrain_op_cell = cell
+			terrain_op_info = path_manager.preview_terrain_change("clear_rubble", cell)
+			world.show_rubble_outline(cell)
+			ui.show_terrain_panel("clear_rubble", cell, terrain_op_info, gold, path_manager.grid.wall_count())
+			_show_toast("已选中废墟 · 点击确认拆除或按 ESC 取消")
+		else:
+			_show_toast("请点击可拆除废墟")
+
+# 确认按钮对拆除与建墙两种模式都有效；只有校验通过的预览可被确认
+func _on_terrain_confirm_requested() -> void:
+	if terrain_mode == TerrainMode.NONE or terrain_op_cell == Vector2i(-1, -1):
+		return
+	if not _terrain_editable():
+		_show_toast("仅准备阶段可改造地形")
+		return
+	if terrain_op_info.is_empty() or not bool(terrain_op_info.get("ok", false)):
+		_show_toast(String(terrain_op_info.get("reason", "当前操作不可确认")))
+		return
+	var op := "clear_rubble"
+	if terrain_mode == TerrainMode.WALL:
+		op = "remove_wall" if path_manager.grid.is_wall(terrain_op_cell) else "build_wall"
+	_execute_terrain(op, terrain_op_cell)
+
+func _execute_terrain(op: String, cell: Vector2i) -> void:
+	if not _terrain_editable():
+		_show_toast("仅准备阶段可改造地形")
+		return
+	if op == "build_wall":
+		if gold < C.WALL_COST:
+			_show_toast("金币不足 · 建墙需要 %d 金" % C.WALL_COST)
+			return
+		if path_manager.grid.wall_count() >= C.WALL_LIMIT:
+			_show_toast("墙体已达上限 %d/%d" % [C.WALL_LIMIT, C.WALL_LIMIT])
+			return
+	if not path_manager.apply_terrain_change(op, cell):
+		var reason := String(path_manager.preview_terrain_change(op, cell).get("reason", "操作失败"))
+		_show_toast(reason)
+		return
+	match op:
+		"build_wall":
+			gold -= C.WALL_COST
+			world.add_wall(cell)
+			spawn_build_effect(C.grid_to_world(cell.x, cell.y, 0.4))
+			_show_toast("战术墙建造完成 · -%d 金" % C.WALL_COST)
+		"remove_wall":
+			world.remove_wall(cell)
+			spawn_explosion(C.grid_to_world(cell.x, cell.y, 0.3), false)
+			_show_toast("已拆除自建墙体 · 无返还")
+		"clear_rubble":
+			gold += C.RUBBLE_REWARD
+			var node := _rubble_near(C.grid_to_world(cell.x, cell.y, 0.2))
+			if node != null:
+				_try_clear_rubble_visual(node)
+			else:
+				spawn_demolish_effect(C.grid_to_world(cell.x, cell.y, 0.35))
+			_show_toast("废墟拆除 · +%d 金" % C.RUBBLE_REWARD)
+	world.refresh_route_lines()
+	world.clear_predicted_route()
+	world.hide_wall_preview()
+	world.hide_rubble_outline()
+	world.hide_hover_cell()
+	terrain_op_cell = Vector2i(-1, -1)
+	terrain_op_info = {}
+	ui.hide_terrain_panel()
+	ui.clear_status_override()
+	_refresh_hud()
+
+func _on_terrain_cancel_requested() -> void:
+	_cancel_terrain_mode()
+	_show_toast("已取消地形操作")
+
+func _on_route_toggle_requested() -> void:
+	world.set_route_visible(not world.is_route_visible())
+	ui.set_route_visible(world.is_route_visible())
+	_show_toast("路线显示 · %s" % ("开启" if world.is_route_visible() else "关闭"))
+
 func _screen_to_ground(screen: Vector2) -> Vector3:
 	var cam := world.main_camera
 	if cam == null:
@@ -437,6 +725,8 @@ func _on_build_choice(type: String, slot: int) -> void:
 	tower.global_position = pad.global_position + Vector3(0, 0.14, 0)
 	tower.setup(type, slot, self)
 	towers[slot] = tower
+	var pad_cell: Vector2i = C.BUILD_CELLS[slot]
+	path_manager.grid.set_tower_occupancy(pad_cell, true)
 	spawn_build_effect(tower.global_position)
 	_refresh_hud()
 
@@ -463,25 +753,32 @@ func _on_sell_requested(slot: int) -> void:
 	gold += tower.sell_value()
 	spawn_explosion(tower.global_position, false)
 	towers.erase(slot)
+	path_manager.grid.set_tower_occupancy(C.BUILD_CELLS[slot], false)
 	tower.queue_free()
 	_refresh_hud()
 
 func _try_clear_rubble(node: Node3D) -> void:
+	# 兼容旧调用（测试脚本/旧入口）：直接执行，但同样走统一的地形数据链
 	if game_over or not is_instance_valid(node) or node.has_meta("clearing"):
 		return
+	var cell := _world_to_cell(node.global_position)
+	if path_manager.grid.can_clear_rubble(cell) and _terrain_editable():
+		_execute_terrain("clear_rubble", cell)
+		return
+	_try_clear_rubble_visual(node)
+
+# 仅做节点视觉移除（数据/金币由 _execute_terrain 统一处理）
+func _try_clear_rubble_visual(node: Node3D) -> void:
+	if not is_instance_valid(node) or node.has_meta("clearing"):
+		return
 	node.set_meta("clearing", true)
-	# 立即移出可交互列表：否则 Tween 释放节点后数组残留失效引用，
-	# 后续点击在 _rubble_near 中访问 global_position 抛错，中断整个输入链（表现为点击无响应）
 	world.rubble_nodes.erase(node)
 	if _hover_rubble == node:
 		_hover_rubble = null
-	gold += 20
-	spawn_explosion(node.global_position, false)
-	_show_toast("废墟拆除 · +20 金")
+	spawn_demolish_effect(node.global_position + Vector3(0, 0.16, 0))
 	var tw := create_tween()
 	tw.tween_property(node, "scale", Vector3.ZERO, 0.35).set_ease(Tween.EASE_IN)
 	tw.tween_callback(node.queue_free)
-	_refresh_hud()
 
 # ------------------------------------------------------------
 func spawn_muzzle_flash(pos: Vector3, type: String) -> void:
@@ -505,6 +802,53 @@ func spawn_muzzle_flash(pos: Vector3, type: String) -> void:
 
 func spawn_hit_effect(pos: Vector3, big: bool) -> void:
 	_spawn_sparks(pos, C.C_ORANGE if big else C.C_CYAN, 5 if big else 3, 0.22)
+
+# V0.4.2 废墟拆除专用效果：少量体素碎片 + 低矮尘土，不遮挡地图辨识
+func spawn_demolish_effect(pos: Vector3) -> void:
+	var debris_colors := [
+		Color(0.42, 0.40, 0.36), Color(0.50, 0.44, 0.37),
+		Color(0.30, 0.29, 0.28), Color(0.62, 0.30, 0.12),
+	]
+	for i in range(8):
+		var mi := MeshInstance3D.new()
+		mi.name = "RubbleDebris"
+		var bm := BoxMesh.new()
+		var sz := 0.07 + float(i % 3) * 0.025
+		bm.size = Vector3(sz, sz * 0.7, sz * 0.85)
+		mi.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = debris_colors[i % debris_colors.size()]
+		mi.material_override = m
+		add_child(mi)
+		mi.global_position = pos + Vector3(
+			(float(i % 4) - 1.5) * 0.10, 0.05 + float(i % 3) * 0.06,
+			(float(i) / 4.0 - 0.5) * 0.16)
+		var a := TAU * float(i) / 8.0
+		var dest := pos + Vector3(cos(a) * (0.45 + float(i % 3) * 0.12), -0.10,
+			sin(a) * (0.45 + float(i % 3) * 0.12))
+		var tw := create_tween()
+		tw.tween_property(mi, "global_position", dest, 0.42).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(mi, "scale", Vector3.ZERO, 0.42)
+		tw.tween_callback(mi.queue_free)
+	for i in range(4):
+		var mi := MeshInstance3D.new()
+		mi.name = "RubbleDust"
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.22, 0.18, 0.22)
+		mi.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.52, 0.47, 0.40, 0.30)
+		mi.material_override = m
+		add_child(mi)
+		mi.global_position = pos + Vector3((float(i) - 1.5) * 0.14, 0.05, (float(i % 2) - 0.5) * 0.14)
+		var tw := create_tween()
+		tw.tween_property(mi, "global_position", mi.global_position + Vector3(
+			(float(i) - 1.5) * 0.18, 0.34, 0.0), 0.55)
+		tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.55)
+		tw.parallel().tween_property(mi, "scale", Vector3.ONE * 1.5, 0.55)
+		tw.tween_callback(mi.queue_free)
 
 func spawn_explosion(pos: Vector3, big: bool) -> void:
 	var color: Color = C.C_ORANGE if big else C.C_YELLOW
@@ -603,10 +947,12 @@ func _refresh_hud() -> void:
 	else:
 		status = "准备中 %ds" % maxi(0, int(prep_timer))
 	ui.update_hud(gold, core_hp, wave_index, C.WAVES.size(), status)
+	ui.set_current_path_length(path_manager.get_path_length())
+	ui.set_wall_count(path_manager.grid.wall_count(), C.WALL_LIMIT)
 	world.set_core_health_ratio(float(core_hp) / float(C.CORE_HP))
 
 func _show_toast(text: String) -> void:
-	ui.lbl_status.text = text
+	ui.show_toast(text)
 
 func _end_game(victory: bool) -> void:
 	game_over = true
@@ -614,6 +960,9 @@ func _end_game(victory: bool) -> void:
 	ui.build_input_enabled = false
 	ui.clear_build_selection()
 	_hide_build_preview()
+	ui.set_terrain_enabled(false)
+	_cancel_terrain_mode()
+	_discard_terrain_preview()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	ui.show_result(victory, "完成波次 %d / %d  ·  击毁 %d 个敌人  ·  剩余金币 %d"

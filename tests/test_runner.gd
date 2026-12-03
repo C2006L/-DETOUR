@@ -7,6 +7,7 @@ extends SceneTree
 
 const CASE_CORE = preload("res://tests/cases/core_cases.gd")
 const CASE_BOUNDARY = preload("res://tests/cases/boundary_cases.gd")
+const CASE_TERRAIN = preload("res://tests/cases/terrain_cases.gd")
 
 var main: Node = null
 var pass_count: int = 0
@@ -35,6 +36,7 @@ func _run_all() -> void:
 
 	await CASE_CORE.new().run(self)
 	await CASE_BOUNDARY.new().run(self)
+	await CASE_TERRAIN.new().run(self)
 
 	_report()
 

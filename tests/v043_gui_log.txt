@@ -1,0 +1,3 @@
+WINDOW SET (1600, 900)
+SIZE viewport=(1152.0, 648.0) gold=300 len=37
+SHOT V043_SIZE_1600x900 len=37 gold=300 mode=0

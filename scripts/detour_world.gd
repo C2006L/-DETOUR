@@ -21,6 +21,22 @@ var entry_node: Node3D
 var main_camera: Camera3D
 var world_root: Node3D
 
+# V0.4 动态地形视觉
+var _route_current: Node3D = null
+var _route_predicted: Node3D = null
+var _route_shown: bool = true
+var _wall_nodes: Dictionary = {}  # Vector2i -> Node3D
+var _walls_root: Node3D = null
+var _preview_wall: Node3D = null
+var _preview_wall_mat: StandardMaterial3D = null
+
+# V0.4.2 交互视觉：废墟橙色轮廓 / 悬停格标记 / 路线重叠避让
+var _rubble_outline: Node3D = null
+var _rubble_outline_mat: StandardMaterial3D = null
+var _hover_marker: Node3D = null
+var _hover_marker_mat: StandardMaterial3D = null
+var _current_cells: Array[Vector2i] = []
+
 var _t := 0.0
 var _core_ring_lo: Node3D
 var _core_ring_hi: Node3D
@@ -43,6 +59,17 @@ func build(manager: PathManager) -> void:
 	_build_core_and_gate()
 	_build_decor()
 	_build_lighting()
+	_walls_root = Node3D.new()
+	_walls_root.name = "TacticalWalls"
+	world_root.add_child(_walls_root)
+	_route_current = Node3D.new()
+	_route_current.name = "RouteCurrent"
+	world_root.add_child(_route_current)
+	_route_predicted = Node3D.new()
+	_route_predicted.name = "RoutePredicted"
+	world_root.add_child(_route_predicted)
+	_ensure_interaction_markers()
+	refresh_route_lines()
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -66,6 +93,276 @@ func _process(delta: float) -> void:
 
 func set_core_health_ratio(ratio: float) -> void:
 	_core_health_ratio = clampf(ratio, 0.0, 1.0)
+
+# ============================================================
+# V0.4 动态地形视觉：路线显示 / 墙体 / 预览
+# ============================================================
+static func _clear_children(node: Node3D) -> void:
+	if node == null:
+		return
+	for child in node.get_children():
+		node.remove_child(child)
+		child.queue_free()
+
+# 当前路线（暖黄色）与预测路线（青蓝色）
+func refresh_route_lines() -> void:
+	if path_manager == null:
+		return
+	_current_cells = path_manager.get_current_cells()
+	_clear_children(_route_current)
+	_clear_children(_route_predicted)
+	if _route_current:
+		_route_current.visible = _route_shown
+	if _route_predicted:
+		_route_predicted.visible = false
+	if not _route_shown:
+		return
+	_draw_route(_route_current, _current_cells, Color(0.99, 0.80, 0.24), 0.10)
+
+static func _seg_key(a: Vector2i, b: Vector2i) -> String:
+	var ka := "%d,%d" % [a.x, a.y]
+	var kb := "%d,%d" % [b.x, b.y]
+	return ka + "|" + kb if ka < kb else kb + "|" + ka
+
+static func _overlap_map(base: Array, candidate: Array, by_segment: bool) -> Dictionary:
+	var known := {}
+	if by_segment:
+		for i in range(base.size() - 1):
+			known[_seg_key(base[i], base[i + 1])] = true
+	else:
+		for c in base:
+			known[c] = true
+	var out := {}
+	if by_segment:
+		for i in range(candidate.size() - 1):
+			var k := _seg_key(candidate[i], candidate[i + 1])
+			if known.has(k):
+				out[k] = true
+	else:
+		for c in candidate:
+			if known.has(c):
+				out[c] = true
+	return out
+
+func draw_predicted_route(cells: Array) -> void:
+	if _route_predicted == null:
+		return
+	_clear_children(_route_predicted)
+	if cells.is_empty():
+		_route_predicted.visible = false
+		return
+	_route_predicted.visible = _route_shown
+	# 重叠段改为侧向细线，保留暖黄底线的可读性，避免青蓝完全覆盖
+	var segs := _overlap_map(_current_cells, cells, true)
+	var nodes := _overlap_map(_current_cells, cells, false)
+	_draw_route(_route_predicted, cells, Color(0.18, 0.86, 0.94), 0.13, segs, nodes, true)
+
+func clear_predicted_route() -> void:
+	if _route_predicted:
+		_clear_children(_route_predicted)
+		_route_predicted.visible = false
+
+func set_route_visible(value: bool) -> void:
+	_route_shown = value
+	if _route_current:
+		_route_current.visible = value
+	if _route_predicted:
+		_route_predicted.visible = value and _route_predicted.get_child_count() > 0
+
+func is_route_visible() -> bool:
+	return _route_shown
+
+static func _draw_route(parent: Node3D, cells: Array, color: Color, y: float,
+		overlap_segs = null, overlap_cells = null, lateral: bool = false) -> void:
+	if parent == null or cells.size() < 2:
+		return
+	for i in range(cells.size() - 1):
+		var a: Vector2i = cells[i]
+		var b: Vector2i = cells[i + 1]
+		var wa := C.grid_to_world(a.x, a.y, 0)
+		var wb := C.grid_to_world(b.x, b.y, 0)
+		var mid := (wa + wb) * 0.5
+		var d := wb - wa
+		var key := _seg_key(a, b)
+		var overlapping: bool = overlap_segs != null and overlap_segs.has(key)
+		var shift := Vector3.ZERO
+		var thickness := 0.09
+		if overlapping and lateral:
+			shift = Vector3(-d.z, 0.0, d.x).normalized() * 0.115
+			thickness = 0.032
+		var seg := VF.pbox(parent, "Seg%d" % i,
+			Vector3(d.length() * 0.62, 0.018, thickness),
+			Vector3(mid.x + shift.x, y, mid.z + shift.z), "glass", color, 1.2)
+		seg.rotation.y = -atan2(d.z, d.x)
+		if overlapping:
+			seg.set_meta("overlap", true)
+		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in range(cells.size()):
+		var c: Vector2i = cells[i]
+		var w := C.grid_to_world(c.x, c.y, 0)
+		var overlapping: bool = overlap_cells != null and overlap_cells.has(c)
+		var shift := Vector3.ZERO
+		var radius := 0.07
+		if overlapping and lateral:
+			var dir := Vector3(1, 0, 0)
+			if i < cells.size() - 1:
+				var nxt := C.grid_to_world(cells[i + 1].x, cells[i + 1].y, 0)
+				dir = nxt - w
+			elif i > 0:
+				var prv := C.grid_to_world(cells[i - 1].x, cells[i - 1].y, 0)
+				dir = w - prv
+			if dir.length_squared() > 0.0:
+				dir = dir.normalized()
+			shift = Vector3(-dir.z, 0.0, dir.x) * 0.115
+			radius = 0.035
+		var dot := VF.pcyl(parent, "Node", radius, 0.02,
+			Vector3(w.x + shift.x, y + 0.004, w.z + shift.z), "glass", color, 1.0, 6)
+		if overlapping:
+			dot.set_meta("overlap", true)
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# 正式墙体（确认建造后添加）
+func add_wall(cell: Vector2i) -> void:
+	if _wall_nodes.has(cell):
+		return
+	var wall := DM.build_defense_wall()
+	wall.position = C.grid_to_world(cell.x, cell.y, 0.20)
+	_wall_nodes[cell] = wall
+	if _walls_root:
+		_walls_root.add_child(wall)
+
+func remove_wall(cell: Vector2i) -> void:
+	var node: Node3D = _wall_nodes.get(cell) as Node3D
+	if is_instance_valid(node):
+		node.queue_free()
+	_wall_nodes.erase(cell)
+
+func clear_walls() -> void:
+	for k in _wall_nodes:
+		var node: Node3D = _wall_nodes[k]
+		if is_instance_valid(node):
+			node.queue_free()
+	_wall_nodes.clear()
+
+func get_wall_node(cell: Vector2i) -> Node3D:
+	return _wall_nodes.get(cell) as Node3D
+
+# 半透明墙体预览三态：change=青绿（会改道）/ noop=黄（合法但不改道）/ invalid=红（非法或封路）
+func show_wall_preview(cell: Vector2i, state: Variant) -> void:
+	var resolved := "change"
+	if state is bool:
+		resolved = "change" if state else "invalid"
+	elif state is String:
+		resolved = String(state)
+	if _preview_wall == null:
+		_preview_wall = DM.build_defense_wall()
+		_preview_wall.name = "WallPreview"
+		_preview_wall_mat = StandardMaterial3D.new()
+		_preview_wall_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_preview_wall_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		for mi in _preview_wall.find_children("*", "MeshInstance3D", true, false):
+			var mesh: MeshInstance3D = mi as MeshInstance3D
+			mesh.material_override = _preview_wall_mat
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_preview_wall)
+	if _preview_wall_mat != null:
+		var rgb := Color(0.18, 0.86, 0.94)
+		match resolved:
+			"noop":
+				rgb = Color(0.99, 0.80, 0.24)
+			"invalid":
+				rgb = Color(0.92, 0.22, 0.18)
+		_preview_wall_mat.albedo_color = Color(rgb.r, rgb.g, rgb.b, 0.42)
+		_preview_wall_mat.emission_enabled = true
+		_preview_wall_mat.emission = rgb
+		_preview_wall_mat.emission_energy_multiplier = 0.30
+	_preview_wall.set_meta("preview_state", resolved)
+	_preview_wall.visible = true
+	_preview_wall.position = C.grid_to_world(cell.x, cell.y, 0.20)
+
+func wall_preview_state() -> String:
+	return String(_preview_wall.get_meta("preview_state", "")) if is_instance_valid(_preview_wall) else ""
+
+func wall_preview_tint() -> Color:
+	return _preview_wall_mat.albedo_color if _preview_wall_mat != null else Color.TRANSPARENT
+
+func hide_wall_preview() -> void:
+	if is_instance_valid(_preview_wall):
+		_preview_wall.visible = false
+
+# ------------------------------------------------------------
+# V0.4.2 悬停标记：橙色废墟轮廓 + 半透明格子角标
+# ------------------------------------------------------------
+static func _corner_brackets(parent: Node3D, mat: Material, name_prefix: String,
+		y: float, arm: float, offset: float) -> void:
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var a := MeshInstance3D.new()
+			a.name = "%s_X" % name_prefix
+			a.mesh = BoxMesh.new()
+			(a.mesh as BoxMesh).size = Vector3(arm, 0.035, 0.055)
+			a.position = Vector3(sx * offset, y, sz * (offset + arm * 0.5))
+			a.material_override = mat
+			a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(a)
+			var b := MeshInstance3D.new()
+			b.name = "%s_Z" % name_prefix
+			b.mesh = BoxMesh.new()
+			(b.mesh as BoxMesh).size = Vector3(0.055, 0.035, arm)
+			b.position = Vector3(sx * (offset + arm * 0.5), y, sz * offset)
+			b.material_override = mat
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(b)
+
+func _ensure_interaction_markers() -> void:
+	if _rubble_outline == null:
+		_rubble_outline = Node3D.new()
+		_rubble_outline.name = "RubbleHoverOutline"
+		_rubble_outline_mat = StandardMaterial3D.new()
+		_rubble_outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_rubble_outline_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_rubble_outline_mat.albedo_color = Color(0.97, 0.51, 0.13, 0.95)
+		_rubble_outline_mat.emission_enabled = true
+		_rubble_outline_mat.emission = Color(0.97, 0.51, 0.13)
+		_rubble_outline_mat.emission_energy_multiplier = 0.8
+		_corner_brackets(_rubble_outline, _rubble_outline_mat, "RBracket", 0.0, 0.34, 0.40)
+		world_root.add_child(_rubble_outline)
+		_rubble_outline.visible = false
+	if _hover_marker == null:
+		_hover_marker = Node3D.new()
+		_hover_marker.name = "CellHoverMarker"
+		_hover_marker_mat = StandardMaterial3D.new()
+		_hover_marker_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hover_marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_hover_marker_mat.albedo_color = Color(0.18, 0.86, 0.94, 0.70)
+		_corner_brackets(_hover_marker, _hover_marker_mat, "HBracket", 0.0, 0.22, 0.40)
+		world_root.add_child(_hover_marker)
+		_hover_marker.visible = false
+
+func show_rubble_outline(cell: Vector2i) -> void:
+	_ensure_interaction_markers()
+	if _rubble_outline:
+		_rubble_outline.visible = true
+		_rubble_outline.position = C.grid_to_world(cell.x, cell.y, 0.66)
+
+func hide_rubble_outline() -> void:
+	if is_instance_valid(_rubble_outline):
+		_rubble_outline.visible = false
+
+func rubble_outline_visible() -> bool:
+	return is_instance_valid(_rubble_outline) and _rubble_outline.visible
+
+func show_hover_cell(cell: Vector2i, tint: Color) -> void:
+	_ensure_interaction_markers()
+	if _hover_marker:
+		_hover_marker.visible = true
+		_hover_marker.position = C.grid_to_world(cell.x, cell.y, 0.26)
+		if _hover_marker_mat:
+			_hover_marker_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.70)
+
+func hide_hover_cell() -> void:
+	if is_instance_valid(_hover_marker):
+		_hover_marker.visible = false
 
 # ------------------------------------------------------------
 static func _height_at(gx: int, gy: int) -> float:

@@ -1,0 +1,29 @@
+ECON LAYOUT=A len=37 start_gold=300 after_terrain_gold=300 walls=0
+ECON ACTION layout=A wave=1 BUILD minigun slot=3 cost=100 gold_after=200
+ECON ACTION layout=A wave=1 BUILD minigun slot=8 cost=100 gold_after=100
+ECON WAVE layout=A wave=1 frames=351 gold=100->220 income=+120 hp=10->10 leaked=0 towers=2
+ECON ACTION layout=A wave=2 BUILD cannon slot=6 cost=150 gold_after=70
+ECON WAVE layout=A wave=2 frames=474 gold=70->240 income=+170 hp=10->10 leaked=0 towers=3
+ECON ACTION layout=A wave=3 BUILD minigun slot=0 cost=100 gold_after=140
+ECON ACTION layout=A wave=3 UPGRADE slot=3 cost=90 gold_after=50
+ECON WAVE layout=A wave=3 frames=415 gold=50->250 income=+200 hp=10->10 leaked=0 towers=4
+ECON FINAL layout=A won=true wave=3 hp=10 leaked=0 kills=32 gold=250 towers=4
+ECON LAYOUT=B len=23 start_gold=300 after_terrain_gold=340 walls=0
+ECON ACTION layout=B wave=1 BUILD minigun slot=3 cost=100 gold_after=240
+ECON ACTION layout=B wave=1 BUILD minigun slot=9 cost=100 gold_after=140
+ECON WAVE layout=B wave=1 frames=1984 gold=140->210 income=+70 hp=10->5 leaked=5 towers=2
+ECON ACTION layout=B wave=2 BUILD cannon slot=6 cost=150 gold_after=60
+ECON WAVE layout=B wave=2 frames=3101 gold=60->185 income=+125 hp=5->1 leaked=3 towers=3
+ECON ACTION layout=B wave=3 BUILD minigun slot=1 cost=100 gold_after=85
+ECON WAVE layout=B wave=3 frames=2497 gold=85->215 income=+130 hp=1->0 leaked=1 towers=4
+ECON FINAL layout=B won=false wave=3 hp=0 leaked=9 kills=20 gold=215 towers=4
+ECON LAYOUT=C len=31 start_gold=300 after_terrain_gold=310 walls=1
+ECON ACTION layout=C wave=1 BUILD minigun slot=3 cost=100 gold_after=210
+ECON ACTION layout=C wave=1 BUILD minigun slot=7 cost=100 gold_after=110
+ECON WAVE layout=C wave=1 frames=2147 gold=110->230 income=+120 hp=10->10 leaked=0 towers=2
+ECON ACTION layout=C wave=2 BUILD cannon slot=6 cost=150 gold_after=80
+ECON WAVE layout=C wave=2 frames=3442 gold=80->250 income=+170 hp=10->10 leaked=0 towers=3
+ECON ACTION layout=C wave=3 BUILD minigun slot=5 cost=100 gold_after=150
+ECON ACTION layout=C wave=3 UPGRADE slot=3 cost=90 gold_after=60
+ECON WAVE layout=C wave=3 frames=3361 gold=60->260 income=+200 hp=10->10 leaked=0 towers=4
+ECON FINAL layout=C won=true wave=3 hp=10 leaked=0 kills=32 gold=260 towers=4

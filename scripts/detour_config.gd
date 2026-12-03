@@ -31,6 +31,50 @@ const RUBBLE_CELLS := [
 	Vector2i(6, 7), Vector2i(11, 7), Vector2i(16, 11),
 ]
 
+# ============================================================
+# V0.4 动态地形改造参数（集中配置，不与战斗数值混合）
+# ============================================================
+# 中央横廊：仅这些格子可在对应废墟拆除后变为可通行；其余装饰地面永不开放
+const CORRIDOR_LEFT_CELLS := [
+	Vector2i(4, 7), Vector2i(5, 7), Vector2i(6, 7), Vector2i(7, 7),
+]
+const CORRIDOR_RIGHT_CELLS := [
+	Vector2i(9, 7), Vector2i(10, 7), Vector2i(11, 7), Vector2i(12, 7),
+]
+# 第三处废墟独立小通道（拆除后不改变主路线，纯经济点）
+const CORRIDOR_SIDE_CELLS := [Vector2i(16, 11)]
+
+# 指定战术墙位：原路径直道 + 横廊格（横廊需先拆废墟开放后才能建墙）
+const TACTICAL_WALL_CELLS := [
+	Vector2i(3, 4), Vector2i(3, 5), Vector2i(3, 6),
+	Vector2i(8, 6), Vector2i(8, 8), Vector2i(8, 9),
+	Vector2i(13, 6), Vector2i(13, 8), Vector2i(13, 9),
+	Vector2i(18, 6),
+	Vector2i(4, 7), Vector2i(5, 7), Vector2i(7, 7),
+	Vector2i(9, 7), Vector2i(10, 7), Vector2i(12, 7),
+]
+
+# 固定障碍（设施/集装箱/管道/围栏/机械/残骸/树木/岩石，不含边界墙）
+const STATIC_OBSTACLE_CELLS := [
+	Vector2i(2, 1), Vector2i(16, 1), Vector2i(3, 12),
+	Vector2i(4, 0), Vector2i(13, 0), Vector2i(7, 13), Vector2i(14, 13),
+	Vector2i(11, 1), Vector2i(6, 13), Vector2i(18, 11),
+	Vector2i(9, 3), Vector2i(15, 11),
+	Vector2i(7, 11), Vector2i(11, 2), Vector2i(16, 9),
+	Vector2i(0, 2), Vector2i(0, 9), Vector2i(5, 13), Vector2i(11, 13),
+	Vector2i(18, 1), Vector2i(19, 10), Vector2i(19, 3), Vector2i(8, 0),
+	Vector2i(12, 0), Vector2i(1, 6), Vector2i(17, 6),
+	Vector2i(2, 8), Vector2i(5, 10), Vector2i(12, 12), Vector2i(18, 3),
+	Vector2i(10, 4), Vector2i(15, 6), Vector2i(4, 6), Vector2i(17, 8),
+]
+
+const WALL_COST := 30
+const WALL_LIMIT := 4
+const RUBBLE_REWARD := 20
+const ENTRY_CELL := Vector2i(0, 7)
+const CORE_CELL := Vector2i(19, 7)
+const BLOCKED_WALL_TEXT := "无法建造：敌人通道被完全阻断"
+
 # ---------------- 炮塔 ----------------
 const TOWERS := {
 	"minigun": {

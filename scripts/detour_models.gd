@@ -453,6 +453,35 @@ static func build_pad() -> Node3D:
 # ============================================================
 #  可破坏废墟 — 破碎砖石 + 铁梁
 # ============================================================
+# ============================================================
+#  V0.4 战术防御墙 — 深灰混凝土 + 黄黑警示条 + 金属装甲
+# ============================================================
+static func build_defense_wall() -> Node3D:
+	var root := Node3D.new()
+	root.name = "DefenseWall"
+	# 混凝土主体（单格占地，略收边避免与相邻格重叠）
+	VF.pbox(root, "ConcreteBase", Vector3(0.86, 0.30, 0.86), Vector3(0, 0.15, 0), "concrete", Color(0.42, 0.43, 0.44))
+	VF.pbox(root, "ConcreteMid", Vector3(0.80, 0.34, 0.80), Vector3(0, 0.46, 0), "stone", Color(0.36, 0.37, 0.38))
+	VF.pbox(root, "ConcreteTop", Vector3(0.88, 0.10, 0.88), Vector3(0, 0.68, 0), "concrete", Color(0.48, 0.49, 0.48))
+	# 黄黑警示条（正面与背面，用 hazard 预设）
+	VF.pbox(root, "HazardFront", Vector3(0.82, 0.14, 0.03), Vector3(0, 0.52, -0.41), "hazard", Color.WHITE)
+	VF.pbox(root, "HazardBack", Vector3(0.82, 0.14, 0.03), Vector3(0, 0.52, 0.41), "hazard", Color.WHITE)
+	# 侧面金属装甲板 + 铆钉
+	for sx in [-1.0, 1.0]:
+		VF.pbox(root, "ArmorSide", Vector3(0.05, 0.42, 0.72), Vector3(sx * 0.42, 0.42, 0), "metal", METAL)
+		for k in range(3):
+			VF.pcyl(root, "Bolt", 0.035, 0.04, Vector3(sx * 0.45, 0.28 + float(k) * 0.16, -0.24 + float(k % 2) * 0.48),
+				"darkmetal", Color.WHITE, 0.0, 6).rotation.z = PI * 0.5
+	# 顶部装甲脊 + 警示灯
+	VF.pbox(root, "Spine", Vector3(0.20, 0.10, 0.80), Vector3(0, 0.77, 0), "darkmetal")
+	for sz in [-1.0, 1.0]:
+		VF.pbox(root, "WarningLamp", Vector3(0.10, 0.10, 0.10), Vector3(0, 0.78, sz * 0.32), "glass", ORANGE, 2.0)
+	# 底部定位角标
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			VF.pbox(root, "FootMark", Vector3(0.14, 0.03, 0.14), Vector3(sx * 0.34, 0.02, sz * 0.34), "hazard", Color.WHITE)
+	return root
+
 static func build_rubble() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Rubble"

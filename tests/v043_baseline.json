@@ -1,0 +1,2851 @@
+{
+  "economy": {
+    "CORE_HP": 10,
+    "PREP_TIME": 12.0,
+    "RUBBLE_REWARD": 20,
+    "SELL_RATIO": 0.6,
+    "START_GOLD": 300,
+    "UPGRADE_COSTS": [
+      90,
+      150
+    ],
+    "UPGRADE_DAMAGE_MULT": [
+      1.0,
+      1.45,
+      2.0
+    ],
+    "UPGRADE_RATE_MULT": [
+      1.0,
+      1.2,
+      1.45
+    ],
+    "WALL_COST": 30,
+    "WALL_LIMIT": 4
+  },
+  "enemies": {
+    "mech": {
+      "core_damage": 2,
+      "hp": 150.0,
+      "name": "重装机甲",
+      "reward": 25,
+      "speed": 1.1
+    },
+    "scout": {
+      "core_damage": 1,
+      "hp": 40.0,
+      "name": "侦察机械虫",
+      "reward": 10,
+      "speed": 2.4
+    }
+  },
+  "grid_cells": [
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 1,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 2,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 3,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 4,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 5,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 6,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 7,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 8,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 9,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 10,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 11,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 12,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 13,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 14,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 15,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 16,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 17,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 18,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 0
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 2,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 3,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 1
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 5,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 6,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 8,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 1
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 10,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 11,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 13,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 15,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 16,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 17,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 18,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 1
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 1,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 3,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 5,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 6,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 8,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 10,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 11,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 13,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 15,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 16,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 17,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 18,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 2
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 1,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 3,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 4,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 5,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 6,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 7,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 8,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 9,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 10,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 11,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 13,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 3
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 15,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 16,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 17,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 18,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 3
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 1,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 3,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 5,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 6,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 8,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 10,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 11,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 13,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 15,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 16,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 17,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 18,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 4
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 5
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 1,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 3,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 5,
+      "y": 5
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 6,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 8,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 10,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 11,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 13,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 14,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 15,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 16,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 17,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 18,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 5
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 1,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 3,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 4,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 5,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 6,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 8,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 10,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 11,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 13,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 15,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 16,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 17,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 18,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 6
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ENTRY",
+      "x": 0,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 1,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 2,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 3,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": false,
+      "rubble": false,
+      "terrain": "CORRIDOR",
+      "x": 4,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": false,
+      "rubble": false,
+      "terrain": "CORRIDOR",
+      "x": 5,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": true,
+      "terrain": "RUBBLE",
+      "x": 6,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": false,
+      "rubble": false,
+      "terrain": "CORRIDOR",
+      "x": 7,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 8,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": false,
+      "rubble": false,
+      "terrain": "CORRIDOR",
+      "x": 9,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": false,
+      "rubble": false,
+      "terrain": "CORRIDOR",
+      "x": 10,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": true,
+      "terrain": "RUBBLE",
+      "x": 11,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": false,
+      "rubble": false,
+      "terrain": "CORRIDOR",
+      "x": 12,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 13,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 15,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 16,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 17,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 18,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "CORE",
+      "x": 19,
+      "y": 7
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 1,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 2,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 3,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 5,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 6,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 8,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 10,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 11,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 13,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 8
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 15,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 16,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 17,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 18,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 8
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 1,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 3,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 5,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 6,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 8,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 10,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 11,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": true,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 13,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 15,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 16,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 17,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 18,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 9
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 10
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 1,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 3,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 5,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 6,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 8,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 9,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 10,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 11,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 12,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": true,
+      "rubble": false,
+      "terrain": "ROAD",
+      "x": 13,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 15,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 16,
+      "y": 10
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 17,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 18,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 10
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 1,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 3,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 5,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 6,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 7,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 8,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 10,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 11,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 12,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 13,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 15,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": true,
+      "terrain": "RUBBLE",
+      "x": 16,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 17,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 18,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 11
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 1,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 2,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 3,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 4,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 5,
+      "y": 12
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 6,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 7,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 8,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 9,
+      "y": 12
+    },
+    {
+      "buildable_tower": true,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "PAD",
+      "x": 10,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 11,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 12,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 13,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 14,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 15,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 16,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 17,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "GROUND",
+      "x": 18,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 12
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 0,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 1,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 2,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 3,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 4,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 5,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 6,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 7,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 8,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 9,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 10,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 11,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 12,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 13,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 14,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 15,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 16,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 17,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 18,
+      "y": 13
+    },
+    {
+      "buildable_tower": false,
+      "buildable_wall": false,
+      "passable": false,
+      "rubble": false,
+      "terrain": "OBSTACLE",
+      "x": 19,
+      "y": 13
+    }
+  ],
+  "layouts": {
+    "A": {
+      "cells": [
+        "0,7",
+        "1,7",
+        "2,7",
+        "3,7",
+        "3,6",
+        "3,5",
+        "3,4",
+        "3,3",
+        "4,3",
+        "5,3",
+        "6,3",
+        "7,3",
+        "8,3",
+        "8,4",
+        "8,5",
+        "8,6",
+        "8,7",
+        "8,8",
+        "8,9",
+        "8,10",
+        "9,10",
+        "10,10",
+        "11,10",
+        "12,10",
+        "13,10",
+        "13,9",
+        "13,8",
+        "13,7",
+        "13,6",
+        "13,5",
+        "14,5",
+        "15,5",
+        "16,5",
+        "17,5",
+        "18,5",
+        "18,6",
+        "18,7",
+        "19,7"
+      ],
+      "length": 37.0
+    },
+    "B": {
+      "cells": [
+        "0,7",
+        "1,7",
+        "2,7",
+        "3,7",
+        "4,7",
+        "5,7",
+        "6,7",
+        "7,7",
+        "8,7",
+        "9,7",
+        "10,7",
+        "11,7",
+        "12,7",
+        "13,7",
+        "13,6",
+        "13,5",
+        "14,5",
+        "15,5",
+        "16,5",
+        "17,5",
+        "18,5",
+        "18,6",
+        "18,7",
+        "19,7"
+      ],
+      "length": 23.0
+    },
+    "C": {
+      "cells": [
+        "0,7",
+        "1,7",
+        "2,7",
+        "3,7",
+        "3,6",
+        "3,5",
+        "3,4",
+        "3,3",
+        "4,3",
+        "5,3",
+        "6,3",
+        "7,3",
+        "8,3",
+        "8,4",
+        "8,5",
+        "8,6",
+        "8,7",
+        "9,7",
+        "10,7",
+        "11,7",
+        "12,7",
+        "13,7",
+        "13,6",
+        "13,5",
+        "14,5",
+        "15,5",
+        "16,5",
+        "17,5",
+        "18,5",
+        "18,6",
+        "18,7",
+        "19,7"
+      ],
+      "length": 31.0
+    }
+  },
+  "map": {
+    "BUILD_CELLS": [
+      "1,5",
+      "1,10",
+      "5,1",
+      "6,5",
+      "6,12",
+      "10,1",
+      "10,12",
+      "15,3",
+      "15,8",
+      "17,10"
+    ],
+    "CELL": 1.0,
+    "CORE_CELL": "19,7",
+    "CORRIDOR_LEFT_CELLS": [
+      "4,7",
+      "5,7",
+      "6,7",
+      "7,7"
+    ],
+    "CORRIDOR_RIGHT_CELLS": [
+      "9,7",
+      "10,7",
+      "11,7",
+      "12,7"
+    ],
+    "CORRIDOR_SIDE_CELLS": [
+      "16,11"
+    ],
+    "ENTRY_CELL": "0,7",
+    "GRID_H": 14,
+    "GRID_W": 20,
+    "PATH_CELLS": [
+      "0,7",
+      "3,7",
+      "3,3",
+      "8,3",
+      "8,10",
+      "13,10",
+      "13,5",
+      "18,5",
+      "18,7",
+      "19,7"
+    ],
+    "RUBBLE_CELLS": [
+      "6,7",
+      "11,7",
+      "16,11"
+    ],
+    "STATIC_OBSTACLE_CELLS": [
+      "2,1",
+      "16,1",
+      "3,12",
+      "4,0",
+      "13,0",
+      "7,13",
+      "14,13",
+      "11,1",
+      "6,13",
+      "18,11",
+      "9,3",
+      "15,11",
+      "7,11",
+      "11,2",
+      "16,9",
+      "0,2",
+      "0,9",
+      "5,13",
+      "11,13",
+      "18,1",
+      "19,10",
+      "19,3",
+      "8,0",
+      "12,0",
+      "1,6",
+      "17,6",
+      "2,8",
+      "5,10",
+      "12,12",
+      "18,3",
+      "10,4",
+      "15,6",
+      "4,6",
+      "17,8"
+    ],
+    "TACTICAL_WALL_CELLS": [
+      "3,4",
+      "3,5",
+      "3,6",
+      "8,6",
+      "8,8",
+      "8,9",
+      "13,6",
+      "13,8",
+      "13,9",
+      "18,6",
+      "4,7",
+      "5,7",
+      "7,7",
+      "9,7",
+      "10,7",
+      "12,7"
+    ]
+  },
+  "towers": {
+    "cannon": {
+      "color": "cannon",
+      "cost": 150,
+      "damage": 28.0,
+      "interval": 2.0,
+      "name": "重炮塔",
+      "projectile_speed": 13.0,
+      "range": 6.0,
+      "role": "范围爆炸",
+      "slow": 0.0,
+      "splash": 1.4
+    },
+    "minigun": {
+      "color": "orange",
+      "cost": 100,
+      "damage": 5.0,
+      "interval": 0.25,
+      "name": "机枪塔",
+      "projectile_speed": 24.0,
+      "range": 4.5,
+      "role": "高速单体",
+      "slow": 0.0,
+      "splash": 0.0
+    },
+    "tesla": {
+      "color": "cyan",
+      "cost": 120,
+      "damage": 3.0,
+      "interval": 0.8,
+      "name": "电磁塔",
+      "projectile_speed": 0.0,
+      "range": 4.0,
+      "role": "减速控场",
+      "slow": 0.35,
+      "slow_duration": 1.5,
+      "splash": 0.0
+    }
+  },
+  "waves": [
+    [
+      {
+        "count": 8,
+        "gap": 0.9,
+        "type": "scout"
+      }
+    ],
+    [
+      {
+        "count": 8,
+        "gap": 0.8,
+        "type": "scout"
+      },
+      {
+        "count": 2,
+        "gap": 2.2,
+        "type": "mech"
+      }
+    ],
+    [
+      {
+        "count": 10,
+        "gap": 0.7,
+        "type": "scout"
+      },
+      {
+        "count": 4,
+        "gap": 1.8,
+        "type": "mech"
+      }
+    ]
+  ]
+}

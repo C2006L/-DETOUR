@@ -4,3 +4,11 @@
 
 # 本地测试日志（脚本与用例均保留，仅忽略运行输出）
 tests/last_run.log
+tests/_compile_check.log
+tests/economy_playtest.log
+tests/v043_run.log
+tests/v042_capture_log.txt
+tests/v043_experiment_log.txt
+
+# Godot Web 导出产物（build-web.cmd 生成，不入库）
+/dist/

@@ -8,6 +8,10 @@ signal pause_toggled
 signal speed_toggled
 signal restart_requested
 signal wave_start_requested
+signal terrain_mode_requested(mode: String)
+signal terrain_confirm_requested
+signal terrain_cancel_requested
+signal route_toggle_requested
 
 const C = preload("res://scripts/detour_config.gd")
 
@@ -116,6 +120,27 @@ var result_detail: Label
 var selected_slot: int = -1
 var selected_tower_slot: int = -1
 
+# V0.4 地形改造 UI
+var btn_wall: Button
+var btn_demolish: Button
+var btn_route: Button
+var lbl_wall_count: Label
+var terrain_panel: PanelContainer
+var _terrain_title: Label
+var _terrain_detail: Label
+var _terrain_state_label: Label
+var _terrain_confirm_btn: Button
+var _terrain_cancel_btn: Button
+var _terrain_mode: String = ""
+var _route_visible: bool = true
+var _bottom_bar: PanelContainer = null
+var terrain_enabled: bool = true
+
+# V0.4.2 状态栏：短时操作提示优先于持续悬停提示，二者都优先于普通状态文字
+var _status_override: String = ""
+var _toast_text: String = ""
+var _toast_until_ms: int = 0
+
 var _core_bar: Gauge
 var _wave_bar: Gauge
 var _build_cards := {}
@@ -134,6 +159,7 @@ func _ready() -> void:
 	_build_build_menu()
 	_build_tower_menu()
 	_build_result_panel()
+	_build_terrain_panel()
 	hide_menus()
 
 # ------------------------------------------------------------
@@ -300,6 +326,7 @@ func _build_hud() -> void:
 # ------------------------------------------------------------
 func _build_bottom_bar() -> void:
 	var bar := PanelContainer.new()
+	_bottom_bar = bar
 	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.offset_left = 14
 	bar.offset_right = -14
@@ -344,6 +371,32 @@ func _build_bottom_bar() -> void:
 
 	hbox.add_child(_vsep())
 
+	# V0.4 地形工具按钮
+	btn_wall = _make_button("建墙 ◆30", "W · 准备阶段在指定战术格建造防御墙")
+	btn_wall.custom_minimum_size = Vector2(92, 46)
+	hbox.add_child(btn_wall)
+	btn_demolish = _make_button("拆废墟", "D · 点击废墟查看拆除预览并确认")
+	btn_demolish.custom_minimum_size = Vector2(78, 46)
+	hbox.add_child(btn_demolish)
+	btn_route = _make_button("路线", "R · 显示/隐藏当前敌人路线")
+	btn_route.custom_minimum_size = Vector2(62, 46)
+	hbox.add_child(btn_route)
+	var count_box := VBoxContainer.new()
+	count_box.add_theme_constant_override("separation", 0)
+	var cl := Label.new()
+	cl.text = "墙体"
+	cl.add_theme_color_override("font_color", TEXT_DIM)
+	cl.add_theme_font_size_override("font_size", 10)
+	count_box.add_child(cl)
+	lbl_wall_count = Label.new()
+	lbl_wall_count.text = "0 / 4"
+	lbl_wall_count.add_theme_color_override("font_color", CYAN)
+	lbl_wall_count.add_theme_font_size_override("font_size", 14)
+	count_box.add_child(lbl_wall_count)
+	hbox.add_child(count_box)
+
+	hbox.add_child(_vsep())
+
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(spacer)
@@ -363,6 +416,9 @@ func _build_bottom_bar() -> void:
 	wave_button.pressed.connect(wave_start_requested.emit)
 	btn_pause.pressed.connect(_on_pause)
 	btn_speed.pressed.connect(_on_speed)
+	btn_wall.pressed.connect(_on_wall_pressed)
+	btn_demolish.pressed.connect(_on_demolish_pressed)
+	btn_route.pressed.connect(_on_route_pressed)
 
 func _make_build_card(key: String, icon_kind: String, name: String, cost: int, hotkey: String, desc: String) -> PanelContainer:
 	var card := PanelContainer.new()
@@ -522,6 +578,78 @@ func _build_result_panel() -> void:
 	again.pressed.connect(restart_requested.emit)
 
 # ============================================================
+# ============================================================
+# V0.4 地形改造 UI：预览面板与工具按钮
+# ============================================================
+func _build_terrain_panel() -> void:
+	terrain_panel = PanelContainer.new()
+	terrain_panel.name = "TerrainPanel"
+	terrain_panel.custom_minimum_size = Vector2(272, 156)
+	terrain_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	terrain_panel.offset_left = -286
+	terrain_panel.offset_right = -14
+	terrain_panel.offset_top = 98
+	terrain_panel.offset_bottom = 258
+	terrain_panel.visible = false
+	terrain_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.03, 0.05, 0.07, 0.97), CYAN, 2, 4))
+	add_child(terrain_panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 7)
+	margin.add_theme_constant_override("margin_bottom", 7)
+	terrain_panel.add_child(margin)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 5)
+	margin.add_child(vbox)
+
+	_terrain_title = Label.new()
+	_terrain_title.text = "地形改造预览"
+	_terrain_title.add_theme_color_override("font_color", CYAN)
+	_terrain_title.add_theme_font_size_override("font_size", 15)
+	vbox.add_child(_terrain_title)
+
+	_terrain_state_label = Label.new()
+	_terrain_state_label.text = ""
+	_terrain_state_label.add_theme_font_size_override("font_size", 12)
+	vbox.add_child(_terrain_state_label)
+
+	_terrain_detail = Label.new()
+	_terrain_detail.text = ""
+	_terrain_detail.add_theme_color_override("font_color", Color(0.80, 0.88, 0.92))
+	_terrain_detail.add_theme_font_size_override("font_size", 12)
+	_terrain_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_terrain_detail)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	vbox.add_child(row)
+	var confirm := _make_button("确认", "确认执行改造")
+	confirm.name = "Confirm"
+	confirm.custom_minimum_size = Vector2(104, 36)
+	confirm.pressed.connect(terrain_confirm_requested.emit)
+	row.add_child(confirm)
+	_terrain_confirm_btn = confirm
+	var cancel := _make_button("取消", "放弃预览")
+	cancel.name = "Cancel"
+	cancel.custom_minimum_size = Vector2(86, 36)
+	cancel.pressed.connect(_on_terrain_cancel_pressed)
+	row.add_child(cancel)
+	_terrain_cancel_btn = cancel
+
+func _on_wall_pressed() -> void:
+	terrain_mode_requested.emit("wall")
+
+func _on_demolish_pressed() -> void:
+	terrain_mode_requested.emit("demolish")
+
+func _on_route_pressed() -> void:
+	route_toggle_requested.emit()
+
+func _on_terrain_cancel_pressed() -> void:
+	terrain_cancel_requested.emit()
+
 func _on_build_choice(type: String) -> void:
 	build_choice.emit(type, selected_slot)
 	hide_menus()
@@ -571,12 +699,52 @@ func hide_menus() -> void:
 	if tower_menu:
 		tower_menu.visible = false
 
+# ------------------------------------------------------------
+# V0.4.2 状态栏与输入边界
+# ------------------------------------------------------------
+func show_toast(text: String, seconds: float = 1.6) -> void:
+	_toast_text = text
+	_toast_until_ms = Time.get_ticks_msec() + int(seconds * 1000.0)
+	if lbl_status:
+		lbl_status.text = text
+
+func set_status_override(text: String) -> void:
+	_status_override = text
+
+func clear_status_override() -> void:
+	_status_override = ""
+
+func _resolved_status(default_status: String) -> String:
+	if _toast_text != "" and Time.get_ticks_msec() < _toast_until_ms:
+		return _toast_text
+	if _status_override != "":
+		return _status_override
+	return default_status
+
+# 鼠标是否落在需要独占输入的 UI 区域上。主控据此阻止点击穿透到地图。
+func is_pointer_over_ui() -> bool:
+	var p: Vector2 = get_viewport().get_mouse_position()
+	var panels := [_bottom_bar, hud_panel]
+	if terrain_panel and terrain_panel.visible:
+		panels.append(terrain_panel)
+	if build_menu and build_menu.visible:
+		panels.append(build_menu)
+	if tower_menu and tower_menu.visible:
+		panels.append(tower_menu)
+	if result_panel and result_panel.visible:
+		panels.append(result_panel)
+	for panel in panels:
+		var ctrl := panel as Control
+		if ctrl != null and ctrl.get_global_rect().has_point(p):
+			return true
+	return false
+
 func update_hud(gold: int, hp: int, wave: int, total: int, status: String) -> void:
 	lbl_gold.text = "%d" % gold
 	lbl_core.text = "%d / %d" % [hp, C.CORE_HP]
 	lbl_core.add_theme_color_override("font_color", RED if hp <= 3 else CYAN)
 	lbl_wave.text = "%d / %d" % [wave, total]
-	lbl_status.text = status
+	lbl_status.text = _resolved_status(status)
 	if _core_bar:
 		_core_bar.ratio = float(hp) / float(C.CORE_HP)
 		_core_bar.fill = RED if hp <= 3 else CYAN
@@ -596,3 +764,117 @@ func show_result(victory: bool, detail: String) -> void:
 
 func hide_result() -> void:
 	result_panel.visible = false
+
+# ============================================================
+# V0.4 地形 UI 接口
+# ============================================================
+func _apply_mode_style(btn: Button, on: bool, accent: Color) -> void:
+	if btn == null:
+		return
+	var bg := Color(0.28, 0.15, 0.05, 0.98) if on else Color(0.10, 0.14, 0.18, 0.96)
+	var border := accent if on else LINE
+	var width := 2 if on else 1
+	# 同时覆盖四个状态，避免按钮被 hover/focus/pressed 样式冲掉选中反馈
+	for state in ["normal", "hover", "pressed", "focus"]:
+		btn.add_theme_stylebox_override(state, _button_style(bg, border, width))
+	btn.add_theme_color_override("font_color", YELLOW if on else TEXT)
+
+func set_terrain_mode(mode: String) -> void:
+	_terrain_mode = mode
+	var wall_on := mode == "wall"
+	var demo_on := mode == "demolish"
+	if btn_wall:
+		btn_wall.text = "◆ 建墙中" if wall_on else "建墙 ◆30"
+		_apply_mode_style(btn_wall, wall_on, CYAN)
+	if btn_demolish:
+		btn_demolish.text = "● 拆除中" if demo_on else "拆废墟"
+		_apply_mode_style(btn_demolish, demo_on, ORANGE)
+	if mode == "":
+		hide_terrain_panel()
+
+# 战斗阶段锁住地形工具按钮；路线开关保持可用，便于观察敌人行进
+func set_terrain_enabled(value: bool) -> void:
+	terrain_enabled = value
+	if btn_wall:
+		btn_wall.disabled = not value
+	if btn_demolish:
+		btn_demolish.disabled = not value
+
+func set_wall_count(current: int, limit: int) -> void:
+	if lbl_wall_count:
+		lbl_wall_count.text = "%d / %d" % [current, limit]
+
+func set_route_visible(value: bool) -> void:
+	_route_visible = value
+	if btn_route:
+		btn_route.add_theme_stylebox_override("normal",
+			_button_style(Color(0.10, 0.20, 0.24, 0.96) if value else Color(0.10, 0.14, 0.18, 0.96),
+				CYAN if value else LINE, 1))
+
+func is_route_visible() -> bool:
+	return _route_visible
+
+# 只有校验通过的操作才允许确认；黄色"合法但路线不变"仍可确认
+func set_terrain_confirm_state(enabled: bool, op: String) -> void:
+	if _terrain_confirm_btn == null:
+		return
+	_terrain_confirm_btn.disabled = not enabled
+	_terrain_confirm_btn.text = "确认拆除" if op == "clear_rubble" else (
+		"确认建墙" if op == "build_wall" else "确认拆墙")
+
+func terrain_confirm_enabled() -> bool:
+	return _terrain_confirm_btn != null and not _terrain_confirm_btn.disabled
+
+func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: int, wall_n: int) -> void:
+	if terrain_panel == null:
+		return
+	terrain_panel.visible = true
+	var ok := bool(info.get("ok", false))
+	set_terrain_confirm_state(ok, op)
+	var title := "建墙预览" if op == "build_wall" else ("拆墙预览" if op == "remove_wall" else "拆除废墟预览")
+	_terrain_title.text = title
+	var length_now := path_length_of_current()
+	var new_len := float(info.get("length", length_now))
+	var delta := float(info.get("delta", 0.0))
+	var sign := "+" if delta > 0.0 else ""
+	# V0.4.1：合法但路线长度不变的墙位给出明确提示，避免玩家误以为能改道。
+	# 这类墙位合法（连通性 OK）却不影响当前 A* 路线（常见于非关键直道格）。
+	var no_route_change := ok and op == "build_wall" and absf(delta) < 0.01
+	if not ok:
+		_terrain_state_label.text = "非法 · %s" % String(info.get("reason", ""))
+		_terrain_state_label.add_theme_color_override("font_color", RED)
+	elif no_route_change:
+		_terrain_state_label.text = "合法 · 但路线不变（不推荐，仅封堵备用）"
+		_terrain_state_label.add_theme_color_override("font_color", YELLOW)
+	else:
+		_terrain_state_label.text = "合法 · 可确认"
+		_terrain_state_label.add_theme_color_override("font_color", CYAN)
+	var cost_text := ""
+	match op:
+		"build_wall":
+			cost_text = "费用 -%d 金（当前 %d）" % [C.WALL_COST, gold_now]
+		"remove_wall":
+			cost_text = "拆除自建墙 · 无金币返还"
+		_:
+			cost_text = "回收 +%d 金（当前 %d）" % [C.RUBBLE_REWARD, gold_now]
+	_terrain_detail.text = "格子 (%d, %d)   ·   墙体 %d/%d\n路线：%d → %d 格（%s%d）\n%s" % [
+		cell.x, cell.y, wall_n, C.WALL_LIMIT,
+		int(length_now), int(new_len), sign, int(delta), cost_text]
+
+# 由主控设置当前路线长度，避免 UI 直接依赖 path_manager
+var _current_path_length: float = 0.0
+func set_current_path_length(length: float) -> void:
+	_current_path_length = length
+
+func path_length_of_current() -> float:
+	return _current_path_length
+
+func hide_terrain_panel() -> void:
+	if terrain_panel:
+		terrain_panel.visible = false
+
+func terrain_panel_visible() -> bool:
+	return terrain_panel != null and terrain_panel.visible
+
+func terrain_mode() -> String:
+	return _terrain_mode

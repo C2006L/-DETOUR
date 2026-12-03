@@ -1,0 +1,42 @@
+{
+  "A": {
+    "run_id": "V043-03",
+    "strategy": "S3_CANNON",
+    "result": "WIN",
+    "final_hp": "10",
+    "leaks": "0",
+    "build_order": [
+      "W1 B cannon (6,5) -150 gold=150",
+      "W1 B cannon (15,8) -150 gold=0",
+      "W2 U (6,5) Lv2 -90 gold=30",
+      "W3 U (15,8) Lv2 -90 gold=110"
+    ]
+  },
+  "B": {
+    "run_id": "V043-11",
+    "strategy": "S5_MIXED",
+    "result": "WIN",
+    "final_hp": "10",
+    "leaks": "0",
+    "build_order": [
+      "W1 B cannon (15,8) -150 gold=190",
+      "W1 B minigun (15,3) -100 gold=90",
+      "W2 B tesla (6,5) -120 gold=90",
+      "W2 U (15,3) Lv2 -90 gold=0",
+      "W3 B minigun (1,5) -100 gold=70"
+    ]
+  },
+  "C": {
+    "run_id": "V043-15",
+    "strategy": "S3_CANNON",
+    "result": "WIN",
+    "final_hp": "10",
+    "leaks": "0",
+    "build_order": [
+      "W1 B cannon (6,5) -150 gold=160",
+      "W1 B cannon (15,8) -150 gold=10",
+      "W2 U (6,5) Lv2 -90 gold=40",
+      "W3 U (15,8) Lv2 -90 gold=120"
+    ]
+  }
+}
