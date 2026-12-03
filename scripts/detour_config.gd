@@ -31,6 +31,67 @@ const RUBBLE_CELLS := [
 	Vector2i(6, 7), Vector2i(11, 7), Vector2i(16, 11),
 ]
 
+# ============================================================
+#  动态改道地形（V0.4）
+#  寻路只读「可通行性」；拆废墟开门 / 建墙封路都只改地形数据，
+#  视觉层订阅变更事件，三条链路互不耦合。
+# ============================================================
+enum CellType { GROUND, ROAD, PAD, OBSTACLE, RUBBLE, WALL, ENTRY, CORE }
+
+const ENTRY_CELL := Vector2i(0, 7)
+const GOAL_CELL := Vector2i(19, 7)
+
+# 横廊「横向捷径」：只开放 y = 7 一线，避免寻路直接对角穿越整张地图
+const CORRIDOR_CELLS := [
+	Vector2i(4, 7), Vector2i(5, 7), Vector2i(7, 7),
+	Vector2i(9, 7), Vector2i(10, 7), Vector2i(12, 7),
+]
+# 横廊上的两处废墟：拆除后才并入可通行区域（(16,11) 是纯经济点，不要放进来）
+const CORRIDOR_DOOR_CELLS := [
+	Vector2i(6, 7), Vector2i(11, 7),
+]
+
+# 候选墙体位置：均为当前路线上的直道非拐点格，封堵后仍可靠横廊绕行
+const TACTICAL_WALL_CELLS := [
+	Vector2i(3, 4), Vector2i(3, 5), Vector2i(3, 6),
+	Vector2i(8, 6), Vector2i(8, 8), Vector2i(8, 9),
+	Vector2i(13, 6), Vector2i(13, 8), Vector2i(13, 9),
+	Vector2i(18, 6),
+]
+# 横廊格同样允许封堵（拆开废墟后再封一段，可把敌人推回长路线）
+const CORRIDOR_WALL_CELLS := [
+	Vector2i(4, 7), Vector2i(5, 7), Vector2i(7, 7),
+	Vector2i(9, 7), Vector2i(10, 7), Vector2i(12, 7),
+]
+
+const WALL_COST := 30
+const WALL_LIMIT := 4
+const RUBBLE_REWARD := 20
+
+# 原始路线展开成逐格序列（38 格）。PATH_CELLS 是折点，这里缓存展开结果。
+static var _path_full_cache: Array[Vector2i] = []
+
+static func path_full_cells() -> Array[Vector2i]:
+	if _path_full_cache.is_empty():
+		for i in range(PATH_CELLS.size() - 1):
+			var a: Vector2i = PATH_CELLS[i]
+			var b: Vector2i = PATH_CELLS[i + 1]
+			var step := Vector2i(signi(b.x - a.x), signi(b.y - a.y))
+			# 段起点只在第一次加入：折点会被相邻两段共用，不能重复计入
+			if not _path_full_cache.has(a):
+				_path_full_cache.append(a)
+			var c := a
+			while c != b:
+				c += step
+				_path_full_cache.append(c)
+	return _path_full_cache
+
+static func is_original_road(cell: Vector2i) -> bool:
+	return path_full_cells().has(cell)
+
+static func is_corridor(cell: Vector2i) -> bool:
+	return CORRIDOR_CELLS.has(cell) or CORRIDOR_DOOR_CELLS.has(cell)
+
 # ---------------- 炮塔 ----------------
 const TOWERS := {
 	"minigun": {
@@ -56,18 +117,55 @@ const UPGRADE_RATE_MULT := [1.0, 1.20, 1.45]
 const SELL_RATIO := 0.6
 
 # ---------------- 敌人 ----------------
+# armor：伤害减免比例（0.35 = 只吃 65% 伤害），用来让"高频小伤害"塔在后期变弱
 const ENEMIES := {
-	"scout": {"name": "侦察机械虫", "hp": 40.0, "speed": 2.4, "reward": 10, "core_damage": 1},
-	"mech": {"name": "重装机甲", "hp": 150.0, "speed": 1.1, "reward": 25, "core_damage": 2},
+	"scout": {
+		"name": "侦察机械虫", "hp": 40.0, "speed": 2.4, "reward": 10, "core_damage": 1,
+		"radius": 0.32, "bar_y": 0.78, "armor": 0.0, "gap": 0.72, "boss": false,
+	},
+	"swarm": {
+		"name": "蜂群无人机", "hp": 20.0, "speed": 3.4, "reward": 6, "core_damage": 1,
+		"radius": 0.26, "bar_y": 0.68, "armor": 0.0, "gap": 0.42, "boss": false,
+	},
+	"mech": {
+		"name": "重装机甲", "hp": 150.0, "speed": 1.1, "reward": 25, "core_damage": 2,
+		"radius": 0.48, "bar_y": 1.05, "armor": 0.0, "gap": 1.35, "boss": false,
+	},
+	"shield": {
+		"name": "护盾机兵", "hp": 280.0, "speed": 0.95, "reward": 40, "core_damage": 2,
+		"radius": 0.52, "bar_y": 1.05, "armor": 0.35, "gap": 1.60, "boss": false,
+	},
+	"boss": {
+		"name": "攻城核心原型", "hp": 1200.0, "speed": 0.62, "reward": 180, "core_damage": 5,
+		"radius": 0.78, "bar_y": 1.75, "armor": 0.25, "gap": 2.60, "boss": true,
+	},
 }
 
 # ---------------- 波次 ----------------
+# 16 波：1-3 教学（侦察虫/机甲）→ 4-7 蜂群与护盾机兵混编 → 8-12 强攻/BOSS
+#        → 13-15 重甲车轮战 → 16 双 BOSS 终局
 const WAVES := [
-	[{"type": "scout", "count": 8, "gap": 0.9}],
-	[{"type": "scout", "count": 8, "gap": 0.8}, {"type": "mech", "count": 2, "gap": 2.2}],
-	[{"type": "scout", "count": 10, "gap": 0.7}, {"type": "mech", "count": 4, "gap": 1.8}],
+	[{"type": "scout", "count": 8}],
+	[{"type": "scout", "count": 8}, {"type": "mech", "count": 2}],
+	[{"type": "scout", "count": 10}, {"type": "mech", "count": 4}],
+	[{"type": "scout", "count": 8}, {"type": "swarm", "count": 10}],
+	[{"type": "swarm", "count": 8}, {"type": "mech", "count": 6}],
+	[{"type": "scout", "count": 12}, {"type": "shield", "count": 4}],
+	[{"type": "swarm", "count": 12}, {"type": "mech", "count": 8}, {"type": "shield", "count": 2}],
+	[{"type": "swarm", "count": 14}, {"type": "shield", "count": 4}, {"type": "boss", "count": 1}],
+	[{"type": "scout", "count": 14}, {"type": "mech", "count": 8}, {"type": "shield", "count": 4}],
+	[{"type": "swarm", "count": 16}, {"type": "shield", "count": 6}],
+	[{"type": "shield", "count": 8}, {"type": "boss", "count": 1}],
+	[{"type": "swarm", "count": 18}, {"type": "shield", "count": 6}, {"type": "boss", "count": 2}],
+	[{"type": "mech", "count": 12}, {"type": "swarm", "count": 16}],
+	[{"type": "scout", "count": 16}, {"type": "shield", "count": 8}],
+	[{"type": "swarm", "count": 16}, {"type": "shield", "count": 8}, {"type": "boss", "count": 1}],
+	[{"type": "swarm", "count": 20}, {"type": "shield", "count": 10}, {"type": "boss", "count": 2}],
 ]
 const PREP_TIME := 12.0
+# 每波通关奖励：基础 40 + 波次序号 × 10（后期需要更多金币撑住塔的数量）
+const WAVE_CLEAR_BONUS_BASE := 40
+const WAVE_CLEAR_BONUS_STEP := 10
 
 # ---------------- 资源 ----------------
 const START_GOLD := 300

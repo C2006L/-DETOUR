@@ -16,10 +16,15 @@ const DP = preload("res://scripts/detour_props.gd")
 var path_manager: PathManager
 var build_pads: Array[Node3D] = []
 var rubble_nodes: Array[Node3D] = []
+var rubble_by_cell: Dictionary = {}
 var core_node: Node3D
 var entry_node: Node3D
 var main_camera: Camera3D
 var world_root: Node3D
+
+var _dynamic_road: Node3D
+var _wall_group: Node3D
+var _wall_nodes: Dictionary = {}
 
 var _t := 0.0
 var _core_ring_lo: Node3D
@@ -184,7 +189,7 @@ func _build_roads() -> void:
 	var roads := Node3D.new()
 	roads.name = "Roads"
 	world_root.add_child(roads)
-	var pts := path_manager.get_points()
+	var pts := path_manager.get_waypoints()
 	# 浅灰混凝土（相对深色地面形成对比），比 V0.2 更中性
 	var concrete := Color(0.56, 0.55, 0.52)
 	var concrete_alt := Color(0.49, 0.48, 0.46)
@@ -304,9 +309,89 @@ func _build_rubble() -> void:
 		var r := DM.build_rubble()
 		r.position = C.grid_to_world(cell.x, cell.y, 0.20)
 		r.set_meta("rubble_index", i)
+		r.set_meta("cell", cell)
 		r.rotation.y = float(i) * 0.6
 		group.add_child(r)
 		rubble_nodes.append(r)
+		rubble_by_cell[cell] = r
+
+# ------------------------------------------------------------
+# 动态改道视觉层：只响应地形变更，不参与任何判定
+# ------------------------------------------------------------
+func refresh_corridor_roads(grid: TerrainGrid) -> void:
+	if _dynamic_road == null:
+		_dynamic_road = Node3D.new()
+		_dynamic_road.name = "DynamicRoad"
+		world_root.add_child(_dynamic_road)
+	for child in _dynamic_road.get_children():
+		_dynamic_road.remove_child(child)
+		child.queue_free()
+	# 只给「新打通、且不属于原始路线」的横廊格铺路面
+	for cell in C.CORRIDOR_CELLS:
+		if C.is_original_road(cell):
+			continue
+		if not grid.is_passable(cell):
+			continue
+		_dynamic_road_tile(_dynamic_road, cell)
+
+func _dynamic_road_tile(parent: Node3D, cell: Vector2i) -> void:
+	var wp := C.grid_to_world(cell.x, cell.y, 0.0)
+	VF.pbox(parent, "CorBase", Vector3(0.98, 0.10, 0.98),
+		Vector3(wp.x, C.ROAD_Y - 0.015, wp.z), "darkmetal")
+	VF.pbox(parent, "CorPlate", Vector3(0.94, 0.055, 0.94),
+		Vector3(wp.x, C.ROAD_Y + 0.035, wp.z), "concrete", Color(0.54, 0.53, 0.50))
+	# 横廊沿 X 方向贯通：两侧留黄黑警示边 + 路缘石，与原路面视觉语言一致
+	for side in [-1.0, 1.0]:
+		var strip := VF.pbox(parent, "CorHazard_%d" % int(side), Vector3(0.90, 0.03, 0.11),
+			Vector3(wp.x, C.ROAD_Y + 0.075, wp.z + 0.50 * side), "hazard", Color.WHITE)
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		VF.pbox(parent, "CorCurb_%d" % int(side), Vector3(0.92, 0.05, 0.10),
+			Vector3(wp.x, C.ROAD_Y + 0.02, wp.z + 0.55 * side), "stone", Color(0.50, 0.48, 0.44))
+	# 贯通方向箭头，提示这是一条可走的捷径直廊
+	for k in range(2):
+		var g := Node3D.new()
+		g.position = Vector3(wp.x - 0.22 + float(k) * 0.44, C.ROAD_Y + 0.068, wp.z)
+		parent.add_child(g)
+		VF.pbox(g, "Shaft", Vector3(0.30, 0.015, 0.06), Vector3.ZERO, "glass", YELLOW_COLOR, 0.7).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var w1 := VF.pbox(g, "Wing1", Vector3(0.16, 0.015, 0.05), Vector3(0.16, 0, 0.09), "glass", YELLOW_COLOR, 0.7)
+		w1.rotation.y = 0.7
+		w1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var w2 := VF.pbox(g, "Wing2", Vector3(0.16, 0.015, 0.05), Vector3(0.16, 0, -0.09), "glass", YELLOW_COLOR, 0.7)
+		w2.rotation.y = -0.7
+		w2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func add_wall_visual(cell: Vector2i) -> void:
+	if _wall_nodes.has(cell):
+		return
+	if _wall_group == null:
+		_wall_group = Node3D.new()
+		_wall_group.name = "Walls"
+		world_root.add_child(_wall_group)
+	# 路面走向决定路障横跨方向：左右可走 → 路沿 X 贯通 → 路障沿 Z 展开
+	var along_x := _passable_neighbor(cell, Vector2i(1, 0)) or _passable_neighbor(cell, Vector2i(-1, 0))
+	var w := DM.build_barricade(not along_x)
+	w.position = C.grid_to_world(cell.x, cell.y, 0.14)
+	w.set_meta("cell", cell)
+	_wall_group.add_child(w)
+	_wall_nodes[cell] = w
+
+func remove_wall_visual(cell: Vector2i) -> void:
+	if not _wall_nodes.has(cell):
+		return
+	var node: Node3D = _wall_nodes[cell]
+	_wall_nodes.erase(cell)
+	if is_instance_valid(node):
+		node.queue_free()
+
+func has_wall_visual(cell: Vector2i) -> bool:
+	return _wall_nodes.has(cell)
+
+# 邻居可走性用配置白名单近似判断（仅用于选朝向，不参与判定）
+static func _passable_neighbor(cell: Vector2i, dir: Vector2i) -> bool:
+	var n := cell + dir
+	if C.is_original_road(n) or C.is_corridor(n):
+		return true
+	return false
 
 func _build_core_and_gate() -> void:
 	var last: Vector3 = path_manager.get_point(path_manager.point_count() - 1)

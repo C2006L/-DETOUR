@@ -110,8 +110,9 @@ func run(h) -> void:
 	m.spawn_queue.clear()
 	h.clear_enemies()
 	await h.step(2)
-	h.ok(not m.wave_active and absf(m.prep_timer - 12.0) < 0.1 and m.gold == gw + 40,
-		"T-WAVE-3 队列与敌人清空后结算波次+40金", "gold=%d prep=%.2f" % [m.gold, m.prep_timer])
+	var wave_bonus: int = DetourConfig.WAVE_CLEAR_BONUS_BASE + DetourConfig.WAVE_CLEAR_BONUS_STEP * 1
+	h.ok(not m.wave_active and absf(m.prep_timer - 12.0) < 0.1 and m.gold == gw + wave_bonus,
+		"T-WAVE-3 队列与敌人清空后结算波次+%d金" % wave_bonus, "gold=%d prep=%.2f" % [m.gold, m.prep_timer])
 
 	# --------------------------------------------------------
 	# T-ECON-1~5：建造 / 升级 / 满级 / 出售 收支

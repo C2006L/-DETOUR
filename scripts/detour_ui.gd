@@ -82,6 +82,20 @@ class Icon:
 					var p1 := c + Vector2(cos(a), sin(a)) * r * 0.72
 					var p2 := c + Vector2(cos(a), sin(a)) * r * 0.96
 					draw_line(p1, p2, Color(0.30, 0.35, 0.40), 2.0)
+			"wall":
+				# 砖砌路障：两排错缝砖 + 黄黑警示条
+				for row in range(3):
+					var y := c.y + r * 0.54 - float(row) * r * 0.40
+					var off := r * 0.26 if row % 2 == 1 else 0.0
+					for col in range(3):
+						var x := c.x - r * 0.62 + float(col) * r * 0.52 + off
+						if x > c.x + r * 0.68:
+							continue
+						draw_rect(Rect2(x, y, r * 0.44, r * 0.30), Color(0.46, 0.45, 0.42))
+				draw_rect(Rect2(c.x - r * 0.70, c.y - r * 0.12, r * 1.40, r * 0.16),
+					Color(0.96, 0.74, 0.16))
+				draw_rect(Rect2(c.x - r * 0.70, c.y + r * 0.04, r * 1.40, r * 0.16),
+					Color(0.12, 0.12, 0.13))
 
 class Gauge:
 	extends Control
@@ -337,6 +351,7 @@ func _build_bottom_bar() -> void:
 		["minigun", "minigun", "机枪塔", 100, "1", "高速单体"],
 		["cannon", "cannon", "重炮塔", 150, "2", "范围爆炸"],
 		["tesla", "tesla", "电磁塔", 120, "3", "减速控场"],
+		["wall", "wall", "封路墙", C.WALL_COST, "4", "封堵直道"],
 	]
 	for spec in specs:
 		var card := _make_build_card(spec[0], spec[1], spec[2], int(spec[3]), spec[4], spec[5])

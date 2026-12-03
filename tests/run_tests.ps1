@@ -1,17 +1,29 @@
 param(
-    [string]$GodotExe = "D:\godot\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe",
+    [string]$GodotExe = "",
     [string]$ProjectDir = (Split-Path -Parent $PSScriptRoot),
     [switch]$SkipSmoke
 )
 
-# DETOUR V0.3.2 unified test entry (ASCII-only for Windows PowerShell 5.1 compatibility).
-# Usage: powershell -ExecutionPolicy Bypass -File tests/run_tests.ps1
+# DETOUR V0.4 unified test entry (ASCII-only for Windows PowerShell 5.1 compatibility).
+# Usage: powershell -ExecutionPolicy Bypass -File tests/run_tests.ps1 [-GodotExe <path>]
 
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
-if (-not (Test-Path -LiteralPath $GodotExe)) {
-    Write-Error "Godot executable not found: $GodotExe (use -GodotExe)"
+# If -GodotExe is omitted, look for a Godot 4.7 console exe in the usual places
+if ([string]::IsNullOrEmpty($GodotExe)) {
+    $candidates = @(
+        (Join-Path (Split-Path -Parent $ProjectDir) "_tools\Godot_v4.7-stable_win64_console.exe"),
+        "D:\godot\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe",
+        "C:\Godot\Godot_v4.7-stable_win64_console.exe"
+    )
+    foreach ($c in $candidates) {
+        if (Test-Path -LiteralPath $c) { $GodotExe = $c; break }
+    }
+}
+
+if ([string]::IsNullOrEmpty($GodotExe) -or -not (Test-Path -LiteralPath $GodotExe)) {
+    Write-Error "Godot executable not found (use -GodotExe <path to Godot 4.7 console exe>)"
     exit 2
 }
 if (-not (Test-Path -LiteralPath (Join-Path $ProjectDir "project.godot"))) {
@@ -20,7 +32,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $ProjectDir "project.godot"))) {
 }
 
 $log = Join-Path $PSScriptRoot "last_run.log"
-"DETOUR V0.3.2 TEST RUN  $(Get-Date -Format o)" | Set-Content -LiteralPath $log -Encoding UTF8
+"DETOUR V0.4 TEST RUN  $(Get-Date -Format o)  Godot=$GodotExe" | Set-Content -LiteralPath $log -Encoding UTF8
 
 function Invoke-Suite([string]$scriptRes, [string]$title) {
     Write-Host ""

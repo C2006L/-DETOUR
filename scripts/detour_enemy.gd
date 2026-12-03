@@ -10,6 +10,10 @@ var hp: float = 40.0
 var move_speed: float = 2.4
 var reward: int = 10
 var core_damage: int = 1
+var armor: float = 0.0          # 伤害减免比例（护盾机兵 / BOSS 才有）
+var body_radius: float = 0.32
+var bar_height: float = 0.78
+var is_boss: bool = false
 
 var path: Array[Vector3] = []
 var path_index: int = 0
@@ -22,6 +26,7 @@ var hp_bar: Node3D
 var hp_fill: MeshInstance3D
 var slow_ring: MeshInstance3D  # 减速指示环：受电磁塔减速时常驻显形，材质独立不共享
 var _leg_base_y: Array[float] = []
+var _rotors: Array[Node3D] = []
 var _anim_time: float = 0.0
 var _flash_timer: float = 0.0
 var path_manager: PathManager
@@ -54,21 +59,34 @@ func setup(type: String, points: Array[Vector3], manager: PathManager) -> void:
 	move_speed = float(cfg["speed"])
 	reward = int(cfg["reward"])
 	core_damage = int(cfg["core_damage"])
+	armor = float(cfg.get("armor", 0.0))
+	body_radius = float(cfg.get("radius", 0.32))
+	bar_height = float(cfg.get("bar_y", 0.78))
+	is_boss = bool(cfg.get("boss", false))
 
 	collision_layer = 2
 	collision_mask = 0
 	var shape := SphereShape3D.new()
-	shape.radius = 0.32 if type == "scout" else 0.48
+	shape.radius = body_radius
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	col.position.y = shape.radius
 	add_child(col)
 
-	model = DetourModels.build_scout() if type == "scout" else DetourModels.build_mech()
+	match type:
+		"swarm": model = DetourModels.build_swarm()
+		"mech": model = DetourModels.build_mech()
+		"shield": model = DetourModels.build_shield()
+		"boss": model = DetourModels.build_boss()
+		_: model = DetourModels.build_scout()
 	add_child(model)
 	for i in range(4):
 		var leg: Node3D = model.get_node_or_null("Leg%d" % i)
 		_leg_base_y.append(leg.position.y if leg else 0.0)
+	# 蜂群无人机的旋翼：每帧自转，速度随体型固定
+	if type == "swarm":
+		for r in model.find_children("Rotor*", "MeshInstance3D", true, false):
+			_rotors.append(r as Node3D)
 
 	_build_hp_bar()
 	_build_slow_ring()
@@ -78,7 +96,7 @@ func setup(type: String, points: Array[Vector3], manager: PathManager) -> void:
 func _build_hp_bar() -> void:
 	hp_bar = Node3D.new()
 	hp_bar.name = "HealthBar"
-	hp_bar.position.y = 1.05 if enemy_type == "mech" else 0.78
+	hp_bar.position.y = bar_height
 	add_child(hp_bar)
 	var bg := MeshInstance3D.new()
 	var bgm := BoxMesh.new()
@@ -102,8 +120,8 @@ func _build_slow_ring() -> void:
 	slow_ring = MeshInstance3D.new()
 	slow_ring.name = "SlowRing"
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.34 if enemy_type == "scout" else 0.50
-	torus.outer_radius = 0.40 if enemy_type == "scout" else 0.57
+	torus.inner_radius = body_radius + 0.06
+	torus.outer_radius = body_radius + 0.13
 	torus.rings = 8
 	torus.ring_segments = 20
 	slow_ring.mesh = torus
@@ -133,6 +151,10 @@ func _physics_process(delta: float) -> void:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0:
 			model.scale = Vector3.ONE
+	# 蜂群无人机旋翼自转：纯视觉，不影响速度与判定
+	for r in _rotors:
+		if is_instance_valid(r):
+			r.rotation.y += delta * 26.0 * float(r.get_meta("rotor_dir", 1.0))
 
 	if path_index >= path.size():
 		return
@@ -166,7 +188,7 @@ func take_damage(amount: float) -> void:
 	# （重复发信号会重复发放金币与击杀计数）
 	if hp <= 0.0:
 		return
-	hp -= amount
+	hp -= amount * (1.0 - armor)
 	_flash_timer = 0.10
 	model.scale = Vector3(1.12, 0.90, 1.12)
 	var ratio := clampf(hp / maxf(max_hp, 0.001), 0.0, 1.0)

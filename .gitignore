@@ -2,5 +2,12 @@
 .godot/
 /android/
 
+# 本地运行 Godot 时在工程目录下生成的缓存/日志目录
+/Godot/
+/NVIDIA Corporation/
+
 # 本地测试日志（脚本与用例均保留，仅忽略运行输出）
 tests/last_run.log
+
+# Godot Web 导出产物（build-web.cmd 生成，不入库）
+/dist/

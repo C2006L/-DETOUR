@@ -5,6 +5,7 @@ const C = preload("res://scripts/detour_config.gd")
 
 var world: DetourWorld
 var path_manager: PathManager
+var terrain: TerrainGrid
 var ui: DetourUI
 
 var gold: int = C.START_GOLD
@@ -25,6 +26,8 @@ var _kills: int = 0
 var _elapsed: float = 0.0
 var _core_pulse: float = 0.0
 var _hover_rubble: Node3D = null
+var _toast_text: String = ""
+var _toast_timer: float = 0.0
 var range_ring: MeshInstance3D = null  # 选中炮塔时常驻显示真实射程圈
 var _range_ring_mat: StandardMaterial3D = null
 
@@ -35,11 +38,22 @@ var build_preview_mat: StandardMaterial3D = null
 var _preview_type: String = ""
 var _preview_slot: int = -1
 
+# 动态改道：封路幽灵模型 + 预计路线预览（橙色）
+var _wall_ghost: Node3D = null
+var _wall_ghost_mat: StandardMaterial3D = null
+var _route_preview_root: Node3D = null
+var _preview_wall_cell: Vector2i = Vector2i(-999, -999)
+var _hover_cell: Vector2i = Vector2i(-999, -999)
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# 地形数据先于寻路与视觉建立：寻路只读它的快照
+	terrain = TerrainGrid.new()
+
 	path_manager = PathManager.new()
 	path_manager.name = "PathManager"
 	add_child(path_manager)
+	path_manager.apply_grid(terrain)
 
 	world = DetourWorld.new()
 	world.name = "World"
@@ -47,6 +61,7 @@ func _ready() -> void:
 	# 暂停时冻结核心脉动/灯光动画：渲染照常，仅动画时间停止，恢复后无跳变
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	world.build(path_manager)
+	world.refresh_corridor_roads(terrain)
 
 	ui = DetourUI.new()
 	ui.name = "UI"
@@ -60,11 +75,29 @@ func _ready() -> void:
 	ui.wave_start_requested.connect(_on_wave_start_requested)
 	ui.restart_requested.connect(_on_restart)
 	_refresh_hud()
+	_notify_platform_ready()
+
+
+## 造化平台：首帧真正绘制后再宣告可玩，避免平台 loading 遮罩提前撤掉露出黑屏。
+## 非 Web 导出（桌面 / 无头测试）直接跳过。
+func _notify_platform_ready() -> void:
+	if not OS.has_feature("web"):
+		return
+	var platform := get_node_or_null("/root/Zaohua")
+	if platform == null or not platform.has_method("game_loaded"):
+		return
+	await get_tree().process_frame
+	if is_instance_valid(platform):
+		platform.game_loaded()
 
 func _process(delta: float) -> void:
 	# 预览属于规划反馈：暂停时也跟随鼠标更新，便于暂停状态下规划建造
 	if not game_over:
 		_update_build_preview()
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0:
+			_toast_text = ""
 	if game_over or paused:
 		return
 	_elapsed += delta
@@ -99,7 +132,10 @@ func _update_rubble_hover() -> void:
 		if is_instance_valid(hit):
 			_set_rubble_highlight(hit, true)
 	if is_instance_valid(hit):
-		ui.lbl_status.text = "可拆除废墟 · 点击 +20 金"
+		if _can_modify_terrain():
+			ui.lbl_status.text = "可拆除废墟 · 点击 +%d 金" % C.RUBBLE_REWARD
+		else:
+			ui.lbl_status.text = "废墟拆除仅限准备阶段"
 
 func _set_rubble_highlight(node: Node3D, on: bool) -> void:
 	var mark := node.get_node_or_null("Mark")
@@ -148,7 +184,7 @@ func _tick_spawns(delta: float) -> void:
 		return
 	var type: String = spawn_queue.pop_front()
 	_spawn_enemy(type)
-	spawn_timer = 0.72 if type == "scout" else 1.35
+	spawn_timer = float(C.ENEMIES[type].get("gap", 1.0))
 
 func _spawn_enemy(type: String) -> void:
 	var enemy := DetourEnemy.new()
@@ -172,6 +208,14 @@ func _start_wave() -> void:
 		for g in groups:
 			if i < int(g["count"]):
 				spawn_queue.append(String(g["type"]))
+	# BOSS 压轴：把 boss 从队列里抽出来放到最后，避免开局直接怼脸
+	var bosses: Array[String] = []
+	for t in spawn_queue.duplicate():
+		if bool(C.ENEMIES[t].get("boss", false)):
+			bosses.append(t)
+	for t in bosses:
+		spawn_queue.erase(t)
+	spawn_queue.append_array(bosses)
 	spawn_timer = 0.5
 
 func _finish_wave() -> void:
@@ -180,8 +224,9 @@ func _finish_wave() -> void:
 		_end_game(true)
 	else:
 		prep_timer = C.PREP_TIME
-		gold += 40
-		_show_toast("第 %d 波结束 · 奖励 40 金" % wave_index)
+		var bonus := C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave_index
+		gold += bonus
+		_show_toast("第 %d 波结束 · 奖励 %d 金" % [wave_index, bonus])
 
 func _on_wave_start_requested() -> void:
 	if not wave_active and not game_over and wave_index < C.WAVES.size():
@@ -232,6 +277,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_3:
 			ui.select_build_type("tesla")
 			return
+		elif event.keycode == KEY_4:
+			ui.select_build_type("wall")
+			return
 		elif event.keycode == KEY_ESCAPE:
 			_cancel_build_mode()
 			ui.hide_menus()
@@ -244,6 +292,9 @@ func _handle_world_click(ground: Vector3, screen: Vector2) -> void:
 	if game_over:
 		return
 	var build_type := ui.selected_build_type()
+	if build_type == "wall":
+		_try_place_wall(_cell_from_ground(ground))
+		return
 	if build_type != "":
 		var slot := _pad_near(ground)
 		if slot >= 0:
@@ -292,6 +343,7 @@ func _cancel_build_mode() -> void:
 		return
 	ui.clear_build_selection()
 	_hide_build_preview()
+	_hide_wall_preview()
 	_show_toast("已取消建造")
 
 func _hide_build_preview() -> void:
@@ -346,6 +398,10 @@ func _rebuild_build_preview(type: String) -> void:
 
 func _update_build_preview() -> void:
 	var type := ui.selected_build_type()
+	if type == "wall":
+		_update_wall_preview()
+		return
+	_hide_wall_preview()
 	if type == "" or not C.TOWERS.has(type):
 		_hide_build_preview()
 		return
@@ -376,6 +432,127 @@ func _update_build_preview() -> void:
 			rm.albedo_color = Color(tint.r, tint.g, tint.b, 0.55)
 			rm.emission = tint
 	_preview_slot = slot
+
+# ------------------------------------------------------------
+# 封路模式：幽灵路障 + 橙色预计路线（只在悬停合法墙位时出现）
+# 预览阶段不产生任何副作用：地形副本、路线独立计算、金币不动
+# ------------------------------------------------------------
+func _can_modify_terrain() -> bool:
+	return not game_over and not wave_active and wave_index < C.WAVES.size()
+
+func _hide_wall_preview() -> void:
+	if is_instance_valid(_wall_ghost):
+		_wall_ghost.queue_free()
+	_wall_ghost = null
+	_wall_ghost_mat = null
+	if is_instance_valid(_route_preview_root):
+		_route_preview_root.queue_free()
+	_route_preview_root = null
+	_preview_wall_cell = Vector2i(-999, -999)
+
+func _update_wall_preview() -> void:
+	_hide_build_preview()
+	if not _can_modify_terrain():
+		_hide_wall_preview()
+		return
+	var ground := _screen_to_ground(get_viewport().get_mouse_position())
+	if ground == Vector3.INF:
+		_hide_wall_preview()
+		return
+	var cell := _cell_from_ground(ground)
+	_hover_cell = cell
+	if cell == _preview_wall_cell:
+		return
+	_hide_wall_preview()
+	_preview_wall_cell = cell
+	if not terrain.can_place_wall(cell):
+		return
+	if terrain.wall_count() >= C.WALL_LIMIT:
+		_show_toast("封路已达上限 %d 道" % C.WALL_LIMIT)
+		return
+	if gold < C.WALL_COST:
+		_show_toast("金币不足 · 封路需要 %d 金" % C.WALL_COST)
+		return
+	if not path_manager.would_remain_connected(terrain, cell):
+		_show_toast("不可封路 · 会切断通往核心的唯一路线")
+		return
+	var along_x := DetourWorld._passable_neighbor(cell, Vector2i(1, 0)) \
+		or DetourWorld._passable_neighbor(cell, Vector2i(-1, 0))
+	var ghost := DetourModels.build_barricade(not along_x)
+	ghost.name = "WallGhost"
+	_wall_ghost_mat = StandardMaterial3D.new()
+	_wall_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_wall_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_wall_ghost_mat.albedo_color = Color(C.C_CYAN.r, C.C_CYAN.g, C.C_CYAN.b, 0.32)
+	for mi in ghost.find_children("*", "MeshInstance3D", true, false):
+		var mesh: MeshInstance3D = mi as MeshInstance3D
+		mesh.material_override = _wall_ghost_mat
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ghost.position = C.grid_to_world(cell.x, cell.y, 0.14)
+	add_child(ghost)
+	_wall_ghost = ghost
+	var probe := terrain.preview_wall(cell)
+	_build_route_preview(probe)
+	_show_toast("点击封路 · 路线 %d → %d 格 · -%d 金" % [
+		path_manager.route_cells.size(), path_manager.route_length_of(probe), C.WALL_COST])
+
+func _build_route_preview(grid: TerrainGrid) -> void:
+	if is_instance_valid(_route_preview_root):
+		_route_preview_root.queue_free()
+	_route_preview_root = Node3D.new()
+	_route_preview_root.name = "RoutePreview"
+	add_child(_route_preview_root)
+	var pts := path_manager.preview_points(grid)
+	for i in range(pts.size() - 1):
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var d := b - a
+		var length := d.length()
+		if length < 0.05:
+			continue
+		var mid := (a + b) * 0.5
+		var seg := VoxelFactory.pbox(_route_preview_root, "Seg%d" % i,
+			Vector3(length * 0.70, 0.02, 0.11),
+			Vector3(mid.x, C.ROAD_Y + 0.135, mid.z), "glass", C.C_ORANGE, 1.7)
+		seg.rotation.y = -atan2(d.z, d.x)
+		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _try_place_wall(cell: Vector2i) -> void:
+	if game_over:
+		return
+	if not _can_modify_terrain():
+		_show_toast("仅准备阶段可改造地形")
+		return
+	if terrain.wall_count() >= C.WALL_LIMIT:
+		_show_toast("封路已达上限 %d 道" % C.WALL_LIMIT)
+		return
+	if not terrain.can_place_wall(cell):
+		_show_toast("此处不可封路 · 只能封路线上的直道格")
+		return
+	if gold < C.WALL_COST:
+		_show_toast("金币不足 · 封路需要 %d 金" % C.WALL_COST)
+		return
+	if not path_manager.would_remain_connected(terrain, cell):
+		_show_toast("不可封路 · 会切断通往核心的唯一路线")
+		return
+	var before := path_manager.route_cells.size()
+	gold -= C.WALL_COST
+	terrain.commit_wall(cell)
+	path_manager.apply_grid(terrain)
+	world.add_wall_visual(cell)
+	world.refresh_corridor_roads(terrain)
+	spawn_build_effect(C.grid_to_world(cell.x, cell.y, 0.40))
+	_show_toast("封路完成 · 路线 %d → %d 格 · -%d 金" % [before, path_manager.route_cells.size(), C.WALL_COST])
+	_hide_wall_preview()
+	_refresh_hud()
+
+# 屏幕坐标 → 网格坐标（grid_to_world 的逆运算）
+func _cell_from_ground(pos: Vector3) -> Vector2i:
+	var gx := int(round(pos.x / C.CELL + (C.GRID_W - 1) * 0.5))
+	var gy := int(round(pos.z / C.CELL + (C.GRID_H - 1) * 0.5))
+	if gx < 0 or gy < 0 or gx >= C.GRID_W or gy >= C.GRID_H:
+		return Vector2i(-1, -1)
+	return Vector2i(gx, gy)
 
 func _screen_to_ground(screen: Vector2) -> Vector3:
 	var cam := world.main_camera
@@ -469,15 +646,31 @@ func _on_sell_requested(slot: int) -> void:
 func _try_clear_rubble(node: Node3D) -> void:
 	if game_over or not is_instance_valid(node) or node.has_meta("clearing"):
 		return
+	if not _can_modify_terrain():
+		_show_toast("仅准备阶段可改造地形")
+		return
+	var cell: Vector2i = node.get_meta("cell", Vector2i(-1, -1))
+	if cell == Vector2i(-1, -1) or not terrain.can_clear_rubble(cell):
+		return
 	node.set_meta("clearing", true)
 	# 立即移出可交互列表：否则 Tween 释放节点后数组残留失效引用，
 	# 后续点击在 _rubble_near 中访问 global_position 抛错，中断整个输入链（表现为点击无响应）
 	world.rubble_nodes.erase(node)
+	world.rubble_by_cell.erase(cell)
 	if _hover_rubble == node:
 		_hover_rubble = null
-	gold += 20
+	gold += C.RUBBLE_REWARD
+	# 地形变更 → 重算路线：拆掉横廊里的废墟会把路线切成横向近道
+	terrain.commit_clear(cell)
+	var before := path_manager.route_cells.size()
+	path_manager.apply_grid(terrain)
+	world.refresh_corridor_roads(terrain)
 	spawn_explosion(node.global_position, false)
-	_show_toast("废墟拆除 · +20 金")
+	if C.is_corridor(cell):
+		_show_toast("废墟拆除 · +%d 金 · 路线 %d → %d 格" % [
+			C.RUBBLE_REWARD, before, path_manager.route_cells.size()])
+	else:
+		_show_toast("废墟拆除 · +%d 金（经济点，不影响路线）" % C.RUBBLE_REWARD)
 	var tw := create_tween()
 	tw.tween_property(node, "scale", Vector3.ZERO, 0.35).set_ease(Tween.EASE_IN)
 	tw.tween_callback(node.queue_free)
@@ -601,11 +794,16 @@ func _refresh_hud() -> void:
 	elif wave_active:
 		status = "进攻中 · 剩余 %d" % (enemies.size() + spawn_queue.size())
 	else:
-		status = "准备中 %ds" % maxi(0, int(prep_timer))
+		status = "准备中 %ds · 路线 %d 格" % [maxi(0, int(prep_timer)), path_manager.route_cells.size()]
+	# 提示条优先显示 2 秒：否则每帧重算 HUD 会把刚弹出的反馈立刻刷掉
+	if _toast_timer > 0.0 and _toast_text != "":
+		status = _toast_text
 	ui.update_hud(gold, core_hp, wave_index, C.WAVES.size(), status)
 	world.set_core_health_ratio(float(core_hp) / float(C.CORE_HP))
 
 func _show_toast(text: String) -> void:
+	_toast_text = text
+	_toast_timer = 2.4
 	ui.lbl_status.text = text
 
 func _end_game(victory: bool) -> void:
@@ -614,6 +812,7 @@ func _end_game(victory: bool) -> void:
 	ui.build_input_enabled = false
 	ui.clear_build_selection()
 	_hide_build_preview()
+	_hide_wall_preview()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	ui.show_result(victory, "完成波次 %d / %d  ·  击毁 %d 个敌人  ·  剩余金币 %d"
