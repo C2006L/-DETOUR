@@ -320,6 +320,88 @@ static func build_mech() -> Node3D:
 	return root
 
 # ============================================================
+#  E3 蜂群无人机 — 小型高速 / 双旋翼 / 无腿
+# ============================================================
+static func build_swarm() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SwarmDrone"
+	VF.pbox(root, "Body", Vector3(0.30, 0.16, 0.40), Vector3(0, 0.34, 0), "darkmetal")
+	VF.pbox(root, "Shell", Vector3(0.26, 0.08, 0.30), Vector3(0, 0.44, 0), "paint", ORANGE)
+	VF.pbox(root, "Eye", Vector3(0.14, 0.06, 0.05), Vector3(0, 0.36, -0.22), "glass", RED, 3.0)
+	VF.pbox(root, "Tail", Vector3(0.06, 0.14, 0.16), Vector3(0, 0.40, 0.24), "rust", RUST)
+	# 双旋翼：护环 + 桨叶（桨叶节点名 Rotor，逻辑层据此做旋转动画）
+	for sx in [-1.0, 1.0]:
+		VF.pcyl(root, "RotorRing", 0.17, 0.02, Vector3(sx * 0.23, 0.50, 0), "darkmetal", Color.WHITE, 0.0, 10)
+		var blade := VF.pbox(root, "Rotor", Vector3(0.30, 0.015, 0.045),
+			Vector3(sx * 0.23, 0.515, 0), "metal", STL)
+		blade.set_meta("rotor_dir", sx)
+	# 前部尖刺与警示灯，强化"蜂群"攻击性
+	VF.pcone(root, "Spike", 0.07, 0.16, Vector3(0, 0.34, -0.24), "metal", STL, 0.0, 4).rotation.x = -PI * 0.5
+	VF.pbox(root, "Lamp", Vector3(0.05, 0.05, 0.05), Vector3(0, 0.49, 0.20), "glass", RED, 2.4)
+	return root
+
+# ============================================================
+#  E4 护盾机兵 — 机甲底盘 + 正面能量护盾（高护甲）
+# ============================================================
+static func build_shield() -> Node3D:
+	var root := build_mech()
+	root.name = "ShieldMech"
+	# 正面护盾板：多层装甲 + 青蓝能量边框，等距视角下一眼可辨"正面有盾"
+	VF.pbox(root, "ShieldPlate", Vector3(0.94, 0.66, 0.10), Vector3(0, 1.04, -0.70), "metal", STL)
+	for i in range(3):
+		VF.pbox(root, "ShieldRib", Vector3(0.09, 0.60, 0.14),
+			Vector3(-0.30 + float(i) * 0.30, 1.04, -0.74), "paint", ORANGE)
+	VF.pbox(root, "ShieldEdge", Vector3(0.80, 0.06, 0.05), Vector3(0, 1.36, -0.74), "glass", CYAN, 2.2)
+	VF.pbox(root, "ShieldBase", Vector3(0.86, 0.08, 0.36), Vector3(0, 0.70, -0.52), "darkmetal")
+	# 游戏相机在 +X/+Z 侧（看到的是敌人背面），所以护盾还必须向侧后包覆，
+	# 否则玩家只能看到一台"普通机甲"，辨识度为零。
+	for sx in [-1.0, 1.0]:
+		VF.pbox(root, "ShieldWing", Vector3(0.10, 0.64, 0.74),
+			Vector3(sx * 0.72, 1.04, -0.28), "metal", STL)
+		VF.pbox(root, "ShieldWingEdge", Vector3(0.06, 0.52, 0.66),
+			Vector3(sx * 0.79, 1.04, -0.28), "glass", CYAN, 2.0)
+		VF.pbox(root, "ShieldWingRib", Vector3(0.13, 0.16, 0.70),
+			Vector3(sx * 0.72, 1.30, -0.28), "paint", ORANGE)
+	# 背面能量护罩，从后方也能看出"这是护盾型"
+	VF.pbox(root, "ShieldBack", Vector3(0.86, 0.50, 0.08), Vector3(0, 1.10, 0.62), "metal", STL)
+	VF.pbox(root, "ShieldBackGlow", Vector3(0.62, 0.14, 0.04), Vector3(0, 1.24, 0.68), "glass", CYAN, 2.4)
+	VF.pbox(root, "ShieldBackCore", Vector3(0.22, 0.22, 0.06), Vector3(0, 0.98, 0.68), "glass", CYAN, 3.0)
+	return root
+
+# ============================================================
+#  E5 攻城核心原型（BOSS）— 放大的机甲 + 双肩炮 + 顶部雷达
+# ============================================================
+static func build_boss() -> Node3D:
+	var root := build_mech()
+	root.name = "SiegeCore"
+	_inflate(root, 1.65)
+	# 放大后再补的部件按放大后尺寸给，避免比例失衡
+	for sx in [-1.0, 1.0]:
+		VF.pbox(root, "SiegeGunBase", Vector3(0.46, 0.30, 0.52),
+			Vector3(sx * 1.04, 1.96, -0.10), "darkmetal")
+		VF.pbox(root, "SiegeBarrel", Vector3(0.24, 0.24, 0.86),
+			Vector3(sx * 1.04, 2.00, -0.60), "metal", METAL)
+		VF.pbox(root, "SiegeMuzzle", Vector3(0.30, 0.30, 0.12),
+			Vector3(sx * 1.04, 2.00, -1.04), "paint", ORANGE)
+		VF.pbox(root, "SiegeLamp", Vector3(0.10, 0.10, 0.10),
+			Vector3(sx * 1.04, 2.16, -0.10), "glass", RED, 2.6)
+	# 顶部雷达天线 + 装甲脊
+	VF.pcyl(root, "RadarBase", 0.24, 0.14, Vector3(0, 2.62, 0.10), "darkmetal", Color.WHITE, 0.0, 8)
+	var radar := VF.pbox(root, "Radar", Vector3(0.70, 0.05, 0.12), Vector3(0, 2.74, 0.10), "metal", STL)
+	radar.rotation.y = 0.4
+	VF.pocta(root, "CoreCage", 0.30, 0.26, Vector3(0, 1.86, -1.00), "glass", RED, 3.4)
+	for i in range(4):
+		VF.pbox(root, "Spine", Vector3(0.20, 0.10, 0.30),
+			Vector3(0, 1.60 + float(i) * 0.16, 0.86), "rust", RUST)
+	# 背面动力舱（相机在 +Z 侧，这是玩家主要看到的 Boss 面）
+	VF.pbox(root, "BackReactor", Vector3(0.62, 0.62, 0.22), Vector3(0, 1.54, 0.98), "darkmetal")
+	for i in range(3):
+		VF.pbox(root, "ReactorVent", Vector3(0.46, 0.06, 0.06),
+			Vector3(0, 1.34 + float(i) * 0.20, 1.10), "glass", RED, 2.6)
+	VF.pbox(root, "ReactorGlow", Vector3(0.20, 0.40, 0.05), Vector3(0, 1.98, 1.06), "glass", ORANGE, 2.2)
+	return root
+
+# ============================================================
 #  能源核心 — 地图视觉焦点：多层基座 / 环形装置 / 发光晶体 / 粒子
 # ============================================================
 static func build_core() -> Node3D:

@@ -32,7 +32,22 @@ func _plan(tag: String) -> Array:
 	if tag == "C":
 		common[1]["slot"] = 7
 		common[3]["slot"] = 5
-	return common
+
+	# 16 波内容：第 4 波起把剩余平台补齐，之后逐级升满（同一套规则，不因布局特殊化）
+	var used := {}
+	for a in common:
+		if a["kind"] != "upgrade":
+			used[int(a["slot"])] = true
+	var mix := {2: "cannon", 5: "cannon", 9: "cannon", 4: "tesla", 7: "tesla"}
+	var auto: Array = []
+	for slot in range(C.BUILD_CELLS.size()):
+		if used.has(slot):
+			continue
+		auto.append({"stage": 4, "kind": String(mix.get(slot, "minigun")), "slot": slot})
+	for lv_stage in [5, 8, 11, 14]:
+		for slot in range(C.BUILD_CELLS.size()):
+			auto.append({"stage": lv_stage, "kind": "upgrade", "slot": slot})
+	return common + auto
 
 func _initialize() -> void:
 	Engine.time_scale = 8.0
@@ -80,7 +95,7 @@ func _run(tag: String) -> void:
 		var leak_before: int = int(m.leaked)
 		m._on_wave_start_requested()
 		var frames := 0
-		while m.wave_active and not m.game_over and frames < 30000:
+		while m.wave_active and not m.game_over and frames < 60000:
 			await process_frame
 			frames += 1
 		var income: int = int(m.gold) - gold_before
@@ -97,11 +112,9 @@ func _run(tag: String) -> void:
 		int(m._kills), int(m.gold), m.towers.size()])
 
 func _spend(plan: Array, done: Dictionary, stage: int) -> void:
-	for action in plan:
-		if int(action["stage"]) > stage:
-			continue
-		var key := "%s_%d" % [str(action["kind"]), int(action["slot"])]
-		if done.has(key):
+	for i in range(plan.size()):
+		var action: Dictionary = plan[i]
+		if int(action["stage"]) > stage or done.has(i):
 			continue
 		var slot: int = int(action["slot"])
 		if action["kind"] == "upgrade":
@@ -109,15 +122,18 @@ func _spend(plan: Array, done: Dictionary, stage: int) -> void:
 			if tw == null:
 				continue
 			var cost: int = int(tw.upgrade_cost())
-			if cost < 0 or int(m.gold) < cost:
+			if cost < 0:
+				done[i] = true
+				continue
+			if int(m.gold) < cost:
 				continue
 			m._on_upgrade_requested(slot)
 			_log("ECON ACTION layout=%s wave=%d UPGRADE slot=%d cost=%d gold_after=%d" % [
 				_current_tag(), stage, slot, cost, int(m.gold)])
-			done[key] = true
+			done[i] = true
 		else:
 			if m.towers.has(slot):
-				done[key] = true
+				done[i] = true
 				continue
 			var kind: String = str(action["kind"])
 			var price: int = int(C.TOWERS[kind]["cost"])
@@ -126,7 +142,7 @@ func _spend(plan: Array, done: Dictionary, stage: int) -> void:
 			m._on_build_choice(kind, slot)
 			_log("ECON ACTION layout=%s wave=%d BUILD %s slot=%d cost=%d gold_after=%d" % [
 				_current_tag(), stage, kind, slot, price, int(m.gold)])
-			done[key] = true
+			done[i] = true
 
 var _tag: String = ""
 func _current_tag() -> String:

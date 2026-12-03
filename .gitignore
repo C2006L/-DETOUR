@@ -10,5 +10,10 @@ tests/v043_run.log
 tests/v042_capture_log.txt
 tests/v043_experiment_log.txt
 
+# Godot 扫描文档/测试附件生成的导入缓存（不参与游戏，不入库）
+docs/**/*.import
+tests/*.translation
+tests/*.csv.import
+
 # Godot Web 导出产物（build-web.cmd 生成，不入库）
 /dist/

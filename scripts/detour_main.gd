@@ -167,7 +167,7 @@ func _tick_spawns(delta: float) -> void:
 		return
 	var type: String = spawn_queue.pop_front()
 	_spawn_enemy(type)
-	spawn_timer = 0.72 if type == "scout" else 1.35
+	spawn_timer = float(C.ENEMIES[type].get("gap", 1.0))
 
 func _spawn_enemy(type: String) -> void:
 	var enemy := DetourEnemy.new()
@@ -195,6 +195,14 @@ func _start_wave() -> void:
 		for g in groups:
 			if i < int(g["count"]):
 				spawn_queue.append(String(g["type"]))
+	# BOSS 压轴：把 boss 从队列里抽出来放到最后，避免开局直接被抢脸
+	var bosses: Array[String] = []
+	for t in spawn_queue.duplicate():
+		if bool(C.ENEMIES[t].get("boss", false)):
+			bosses.append(t)
+	for t in bosses:
+		spawn_queue.erase(t)
+	spawn_queue.append_array(bosses)
 	spawn_timer = 0.5
 
 func _finish_wave() -> void:
@@ -204,8 +212,9 @@ func _finish_wave() -> void:
 	else:
 		prep_timer = C.PREP_TIME
 		ui.set_terrain_enabled(true)
-		gold += 40
-		_show_toast("第 %d 波结束 · 奖励 40 金" % wave_index)
+		var bonus := C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave_index
+		gold += bonus
+		_show_toast("第 %d 波结束 · 奖励 %d 金" % [wave_index, bonus])
 
 func _on_wave_start_requested() -> void:
 	if not wave_active and not game_over and wave_index < C.WAVES.size():
@@ -215,7 +224,7 @@ func _on_wave_start_requested() -> void:
 func _on_enemy_died(enemy: DetourEnemy) -> void:
 	gold += enemy.reward
 	_kills += 1
-	spawn_explosion(enemy.global_position, enemy.enemy_type == "mech")
+	spawn_explosion(enemy.global_position, enemy.enemy_type == "mech" or enemy.is_boss)
 	enemies.erase(enemy)
 	enemy.queue_free()
 
@@ -539,7 +548,7 @@ func _update_terrain_preview() -> void:
 				else:
 					state = "change"
 					tint = Color(0.16, 0.92, 0.72)
-			world.show_wall_preview(cell, state)
+			world.show_wall_preview(cell, state, _wall_along_x(cell))
 			world.show_hover_cell(cell, tint)
 			world.draw_predicted_route(info["path"] if ok else [])
 			ui.show_terrain_panel(op, cell, info, gold, wall_n)
@@ -630,7 +639,7 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 	match op:
 		"build_wall":
 			gold -= C.WALL_COST
-			world.add_wall(cell)
+			world.add_wall(cell, _wall_along_x(cell))
 			spawn_build_effect(C.grid_to_world(cell.x, cell.y, 0.4))
 			_show_toast("战术墙建造完成 · -%d 金" % C.WALL_COST)
 		"remove_wall":
@@ -645,6 +654,7 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 			else:
 				spawn_demolish_effect(C.grid_to_world(cell.x, cell.y, 0.35))
 			_show_toast("废墟拆除 · +%d 金" % C.RUBBLE_REWARD)
+	world.refresh_corridor_roads()
 	world.refresh_route_lines()
 	world.clear_predicted_route()
 	world.hide_wall_preview()
@@ -655,6 +665,19 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 	ui.hide_terrain_panel()
 	ui.clear_status_override()
 	_refresh_hud()
+
+# 敌人通过该格的轴向：左右邻格可通行 = 沿 X 通过 → 墙体需横跨 Z（旋转 90°）
+func _wall_along_x(cell: Vector2i) -> bool:
+	var g = path_manager.grid
+	var l: bool = g.in_bounds(cell + Vector2i(-1, 0)) and g.is_passable(cell + Vector2i(-1, 0))
+	var r: bool = g.in_bounds(cell + Vector2i(1, 0)) and g.is_passable(cell + Vector2i(1, 0))
+	var u: bool = g.in_bounds(cell + Vector2i(0, -1)) and g.is_passable(cell + Vector2i(0, -1))
+	var d: bool = g.in_bounds(cell + Vector2i(0, 1)) and g.is_passable(cell + Vector2i(0, 1))
+	if (l or r) and not (u or d):
+		return true
+	if (u or d) and not (l or r):
+		return false
+	return l and r
 
 func _on_terrain_cancel_requested() -> void:
 	_cancel_terrain_mode()

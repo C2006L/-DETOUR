@@ -27,6 +27,7 @@ var _route_predicted: Node3D = null
 var _route_shown: bool = true
 var _wall_nodes: Dictionary = {}  # Vector2i -> Node3D
 var _walls_root: Node3D = null
+var _dynamic_road: Node3D = null
 var _preview_wall: Node3D = null
 var _preview_wall_mat: StandardMaterial3D = null
 
@@ -69,6 +70,7 @@ func build(manager: PathManager) -> void:
 	_route_predicted.name = "RoutePredicted"
 	world_root.add_child(_route_predicted)
 	_ensure_interaction_markers()
+	refresh_corridor_roads()
 	refresh_route_lines()
 
 func _process(delta: float) -> void:
@@ -221,15 +223,53 @@ static func _draw_route(parent: Node3D, cells: Array, color: Color, y: float,
 			dot.set_meta("overlap", true)
 		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-# 正式墙体（确认建造后添加）
-func add_wall(cell: Vector2i) -> void:
+# 正式墙体（确认建造后添加）。along_x = 敌人沿 X 方向通过该格 → 墙体需横跨 Z（旋转 90°）
+func add_wall(cell: Vector2i, along_x: bool = false) -> void:
 	if _wall_nodes.has(cell):
 		return
 	var wall := DM.build_defense_wall()
 	wall.position = C.grid_to_world(cell.x, cell.y, 0.20)
+	if along_x:
+		wall.rotation.y = PI * 0.5
 	_wall_nodes[cell] = wall
 	if _walls_root:
 		_walls_root.add_child(wall)
+
+# ------------------------------------------------------------
+# 横廊铺装：废墟拆开后把新打通的路面补上（混凝土板 + 黄黑警示边 + 路缘 + 箭头）
+# 纯视觉层，只读地形快照，不参与任何通行判定
+# ------------------------------------------------------------
+func refresh_corridor_roads() -> void:
+	if path_manager == null or path_manager.grid == null or world_root == null:
+		return
+	if _dynamic_road == null:
+		_dynamic_road = Node3D.new()
+		_dynamic_road.name = "DynamicCorridor"
+		world_root.add_child(_dynamic_road)
+	_clear_children(_dynamic_road)
+	var cells: Array = []
+	cells.append_array(C.CORRIDOR_LEFT_CELLS)
+	cells.append_array(C.CORRIDOR_RIGHT_CELLS)
+	for cell in cells:
+		# 已建墙的格保留路面（墙压在路面上），未打通的格不铺装
+		if not (path_manager.grid.is_passable(cell) or path_manager.grid.is_wall(cell)):
+			continue
+		_corridor_tile(cell)
+
+func _corridor_tile(cell: Vector2i) -> void:
+	var wp := C.grid_to_world(cell.x, cell.y, 0.0)
+	VF.pbox(_dynamic_road, "CorBase", Vector3(0.94, 0.10, 0.94),
+		Vector3(wp.x, C.ROAD_Y - 0.015, wp.z), "darkmetal")
+	VF.pbox(_dynamic_road, "CorPlate", Vector3(0.90, 0.055, 0.86),
+		Vector3(wp.x, C.ROAD_Y + 0.035, wp.z), "concrete", Color(0.54, 0.53, 0.50))
+	for side in [-1.0, 1.0]:
+		var strip := VF.pbox(_dynamic_road, "CorHazard_%d" % int(side), Vector3(0.90, 0.03, 0.11),
+			Vector3(wp.x, C.ROAD_Y + 0.075, wp.z + 0.50 * side), "hazard", Color.WHITE)
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		VF.pbox(_dynamic_road, "CorCurb_%d" % int(side), Vector3(0.92, 0.05, 0.10),
+			Vector3(wp.x, C.ROAD_Y + 0.02, wp.z + 0.56 * side), "stone", Color(0.50, 0.48, 0.44))
+	# 横廊固定沿 +X 通行，箭头统一朝东
+	_road_arrow(_dynamic_road, Vector3(wp.x, C.ROAD_Y + 0.068, wp.z), 0.0)
 
 func remove_wall(cell: Vector2i) -> void:
 	var node: Node3D = _wall_nodes.get(cell) as Node3D
@@ -248,7 +288,7 @@ func get_wall_node(cell: Vector2i) -> Node3D:
 	return _wall_nodes.get(cell) as Node3D
 
 # 半透明墙体预览三态：change=青绿（会改道）/ noop=黄（合法但不改道）/ invalid=红（非法或封路）
-func show_wall_preview(cell: Vector2i, state: Variant) -> void:
+func show_wall_preview(cell: Vector2i, state: Variant, along_x: bool = false) -> void:
 	var resolved := "change"
 	if state is bool:
 		resolved = "change" if state else "invalid"
@@ -279,6 +319,7 @@ func show_wall_preview(cell: Vector2i, state: Variant) -> void:
 	_preview_wall.set_meta("preview_state", resolved)
 	_preview_wall.visible = true
 	_preview_wall.position = C.grid_to_world(cell.x, cell.y, 0.20)
+	_preview_wall.rotation.y = PI * 0.5 if along_x else 0.0
 
 func wall_preview_state() -> String:
 	return String(_preview_wall.get_meta("preview_state", "")) if is_instance_valid(_preview_wall) else ""

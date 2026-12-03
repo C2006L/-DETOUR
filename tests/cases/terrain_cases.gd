@@ -349,3 +349,26 @@ func run(h) -> void:
 
 	h.note("V042-07 UI点击穿透与ESC/右键取消",
 		"is_pointer_over_ui() 由主控左键入口调用；真实鼠标事件、录屏与截图见 V0.4.2_GUI_TEST_REPORT.md")
+
+	# --------------------------------------------------------
+	# V043 视觉层：横廊铺装 / 墙体朝向（内容层整合后新增）
+	m2.world.clear_walls()
+	m2.path_manager.reset_grid()
+	m2.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
+	m2.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[1])
+	m2.world.refresh_corridor_roads()
+	var corridor_nodes: int = m2.world._dynamic_road.get_child_count() if m2.world._dynamic_road else 0
+	h.ok(corridor_nodes >= 8, "V043-V1 双拆后横廊自动补铺路面", "nodes=%d" % corridor_nodes)
+
+	m2.world.add_wall(Vector2i(5, 7), m2._wall_along_x(Vector2i(5, 7)))
+	var wall_x: Node3D = m2.world.get_wall_node(Vector2i(5, 7))
+	h.ok(wall_x != null and absf(absf(wall_x.rotation.y) - PI * 0.5) < 0.01,
+		"V043-V2 横廊墙沿X通行 → 墙体旋转90°横跨Z",
+		"rot=%.2f" % (wall_x.rotation.y if wall_x else 0.0))
+	m2.world.add_wall(Vector2i(3, 6), m2._wall_along_x(Vector2i(3, 6)))
+	var wall_z: Node3D = m2.world.get_wall_node(Vector2i(3, 6))
+	h.ok(wall_z != null and absf(wall_z.rotation.y) < 0.01,
+		"V043-V3 竖廊墙沿Z通行 → 墙体保持默认朝向",
+		"rot=%.2f" % (wall_z.rotation.y if wall_z else 0.0))
+	m2.world.clear_walls()
+	m2.world.refresh_corridor_roads()

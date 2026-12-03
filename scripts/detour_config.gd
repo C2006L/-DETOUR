@@ -100,18 +100,56 @@ const UPGRADE_RATE_MULT := [1.0, 1.20, 1.45]
 const SELL_RATIO := 0.6
 
 # ---------------- 敌人 ----------------
+# armor：伤害减免比例（0.35 = 只吃 65% 伤害），让"高频小伤害"塔在后期变弱
+# gap：出兵间隔（秒），从波次编成里挪到敌人配置，避免主逻辑写死类型分支
 const ENEMIES := {
-	"scout": {"name": "侦察机械虫", "hp": 40.0, "speed": 2.4, "reward": 10, "core_damage": 1},
-	"mech": {"name": "重装机甲", "hp": 150.0, "speed": 1.1, "reward": 25, "core_damage": 2},
+	"scout": {
+		"name": "侦察机械虫", "hp": 40.0, "speed": 2.4, "reward": 10, "core_damage": 1,
+		"radius": 0.32, "bar_y": 0.78, "armor": 0.0, "gap": 0.72, "boss": false,
+	},
+	"swarm": {
+		"name": "蜂群无人机", "hp": 20.0, "speed": 3.4, "reward": 6, "core_damage": 1,
+		"radius": 0.26, "bar_y": 0.68, "armor": 0.0, "gap": 0.42, "boss": false,
+	},
+	"mech": {
+		"name": "重装机甲", "hp": 150.0, "speed": 1.1, "reward": 25, "core_damage": 2,
+		"radius": 0.48, "bar_y": 1.05, "armor": 0.0, "gap": 1.35, "boss": false,
+	},
+	"shield": {
+		"name": "护盾机兵", "hp": 280.0, "speed": 0.95, "reward": 40, "core_damage": 2,
+		"radius": 0.52, "bar_y": 1.05, "armor": 0.35, "gap": 1.60, "boss": false,
+	},
+	"boss": {
+		"name": "攻城核心原型", "hp": 1200.0, "speed": 0.62, "reward": 180, "core_damage": 5,
+		"radius": 0.78, "bar_y": 1.75, "armor": 0.25, "gap": 2.60, "boss": true,
+	},
 }
 
 # ---------------- 波次 ----------------
+# 16 波：1-3 教学（侦察虫/机甲）→ 4-7 蜂群与护盾机兵混编 → 8-12 强攻/BOSS
+#        → 13-15 重甲车轮战 → 16 双 BOSS 终局
 const WAVES := [
-	[{"type": "scout", "count": 8, "gap": 0.9}],
-	[{"type": "scout", "count": 8, "gap": 0.8}, {"type": "mech", "count": 2, "gap": 2.2}],
-	[{"type": "scout", "count": 10, "gap": 0.7}, {"type": "mech", "count": 4, "gap": 1.8}],
+	[{"type": "scout", "count": 8}],
+	[{"type": "scout", "count": 8}, {"type": "mech", "count": 2}],
+	[{"type": "scout", "count": 10}, {"type": "mech", "count": 4}],
+	[{"type": "scout", "count": 8}, {"type": "swarm", "count": 10}],
+	[{"type": "swarm", "count": 8}, {"type": "mech", "count": 6}],
+	[{"type": "scout", "count": 12}, {"type": "shield", "count": 4}],
+	[{"type": "swarm", "count": 12}, {"type": "mech", "count": 8}, {"type": "shield", "count": 2}],
+	[{"type": "swarm", "count": 14}, {"type": "shield", "count": 4}, {"type": "boss", "count": 1}],
+	[{"type": "scout", "count": 14}, {"type": "mech", "count": 8}, {"type": "shield", "count": 4}],
+	[{"type": "swarm", "count": 16}, {"type": "shield", "count": 6}],
+	[{"type": "shield", "count": 8}, {"type": "boss", "count": 1}],
+	[{"type": "swarm", "count": 18}, {"type": "shield", "count": 6}, {"type": "boss", "count": 2}],
+	[{"type": "mech", "count": 12}, {"type": "swarm", "count": 16}],
+	[{"type": "scout", "count": 16}, {"type": "shield", "count": 8}],
+	[{"type": "swarm", "count": 16}, {"type": "shield", "count": 8}, {"type": "boss", "count": 1}],
+	[{"type": "swarm", "count": 20}, {"type": "shield", "count": 10}, {"type": "boss", "count": 2}],
 ]
 const PREP_TIME := 12.0
+# 每波通关奖励：基础 40 + 波次序号 × 10（后期需要更多金币撑住塔的数量）
+const WAVE_CLEAR_BONUS_BASE := 40
+const WAVE_CLEAR_BONUS_STEP := 10
 
 # ---------------- 资源 ----------------
 const START_GOLD := 300

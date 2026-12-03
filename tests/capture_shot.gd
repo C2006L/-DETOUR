@@ -11,6 +11,11 @@ const OUT := "res://docs/screenshots/"
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var name: String = args[0] if args.size() > 0 else "01_original_route"
+	# 可选第二个参数：输出子目录（默认 docs/screenshots/），便于临时校验不影响既有交付图
+	var out_dir := OUT
+	if args.size() > 1:
+		out_dir = String(args[1])
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	change_scene_to_file("res://main.tscn")
 	await process_frame
 	await process_frame
@@ -27,7 +32,7 @@ func _initialize() -> void:
 		print("SHOT FAIL img null ", name)
 		quit(1)
 		return
-	var err := img.save_png(ProjectSettings.globalize_path(OUT + name + ".png"))
+	var err := img.save_png(ProjectSettings.globalize_path(out_dir + name + ".png"))
 	print("SHOT ", name, " err=", err, " len=", m.path_manager.get_path_length(),
 		" mode=", m.terrain_mode, " panel=", m.ui.terrain_panel_visible())
 	quit(0 if err == OK else 1)

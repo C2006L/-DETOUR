@@ -42,16 +42,16 @@ func _run_layout(tag: String) -> void:
 		for t in range(2):
 			m._on_upgrade_requested(slot)
 
-	# 跑完整三波
+	# 跑完整波次（16 波）
 	m._start_wave()
 	var frames := 0
-	while frames < 6000 and not m.game_over:
+	while frames < 150000 and not m.game_over:
 		await process_frame
 		frames += 1
 	var won: bool = m.game_over and m.core_hp > 0
-	if won and m.wave_index == 3:
+	if won and m.wave_index == C.WAVES.size():
 		pass_count += 1
-		print("  PASS ", tag, " 三波通关 frames=", frames, " core=", m.core_hp)
+		print("  PASS ", tag, " ", C.WAVES.size(), "波通关 frames=", frames, " core=", m.core_hp)
 	else:
 		fail_count += 1
 		print("  FAIL ", tag, " over=", m.game_over, " wave=", m.wave_index, " core=", m.core_hp)

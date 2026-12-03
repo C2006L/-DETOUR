@@ -4,6 +4,8 @@ extends RefCounted
 #                  暂停倍速 / 波次结束 / 经济升级 / 建造交互
 # ============================================================
 
+const C = preload("res://scripts/detour_config.gd")
+
 func run(h) -> void:
 	var m = h.main
 	h.ensure_paused(true)
@@ -110,8 +112,10 @@ func run(h) -> void:
 	m.spawn_queue.clear()
 	h.clear_enemies()
 	await h.step(2)
-	h.ok(not m.wave_active and absf(m.prep_timer - 12.0) < 0.1 and m.gold == gw + 40,
-		"T-WAVE-3 队列与敌人清空后结算波次+40金", "gold=%d prep=%.2f" % [m.gold, m.prep_timer])
+	var expect_bonus: int = C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * m.wave_index
+	h.ok(not m.wave_active and absf(m.prep_timer - 12.0) < 0.1 and m.gold == gw + expect_bonus,
+		"T-WAVE-3 队列与敌人清空后结算波次+%d金" % expect_bonus,
+		"gold=%d prep=%.2f" % [m.gold, m.prep_timer])
 
 	# --------------------------------------------------------
 	# T-ECON-1~5：建造 / 升级 / 满级 / 出售 收支
@@ -187,3 +191,30 @@ func run(h) -> void:
 	h.ok(m.ui.build_menu.visible and m.ui.selected_slot == 7,
 		"T-BUILD-8 未选择炮塔时保留平台弹出菜单")
 	m.ui.hide_menus()
+
+	# --------------------------------------------------------
+	# T-CONTENT-1~3：16 波 / 5 类敌人 / 护甲减伤 / BOSS 压轴（V0.4.3 内容整合）
+	h.ok(C.WAVES.size() == 16 and C.ENEMIES.size() == 5,
+		"T-CONTENT-1 配置为16波5类敌人",
+		"waves=%d enemies=%d" % [C.WAVES.size(), C.ENEMIES.size()])
+
+	m.gold = 300
+	m._spawn_enemy("shield")
+	var sh = m.enemies[-1]
+	sh.take_damage(100.0)
+	h.ok(absf(sh.hp - 215.0) < 0.01 and absf(sh.armor - 0.35) < 0.001,
+		"T-CONTENT-2 护盾机兵35%护甲：100伤害只掉65血", "hp=%.1f armor=%.2f" % [sh.hp, sh.armor])
+	h.clear_enemies()
+
+	m.wave_index = 7
+	m.wave_active = false
+	m.game_over = false
+	m._start_wave()
+	var last_type: String = String(m.spawn_queue[m.spawn_queue.size() - 1]) if not m.spawn_queue.is_empty() else ""
+	h.ok(m.wave_index == 8 and last_type == "boss" and m.spawn_queue.has("boss"),
+		"T-CONTENT-3 第8波BOSS被排到队尾压轴", "last=%s size=%d" % [last_type, m.spawn_queue.size()])
+	m.wave_active = false
+	m.spawn_queue.clear()
+	m.wave_index = 0
+	h.clear_enemies()
+	m.ui.set_terrain_enabled(true)
