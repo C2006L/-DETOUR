@@ -1,9 +1,13 @@
 extends RefCounted
 class_name DetourConfig
 
-# ---------------- 地图 ----------------
-const GRID_W := 20
-const GRID_H := 14
+# ============================================================
+# V0.5.0 新地图：裂变中枢 Reactor Split（22×16）
+# 公共入口 S(0,7) → 第一分流 J1(5,7) → 三分支 → 汇流 J2(16,8) → 核心 C(21,8)
+# 战斗数值（炮塔/敌人/波次/经济）延用 V0.4.4，未改动。
+# ============================================================
+const GRID_W := 22
+const GRID_H := 16
 const CELL := 1.0
 const ROAD_WIDTH := 1.2
 const GROUND_Y := 0.0
@@ -13,67 +17,141 @@ const ROAD_Y := 0.08
 static func grid_to_world(gx: float, gy: float, y: float = 0.0) -> Vector3:
 	return Vector3((gx - (GRID_W - 1) * 0.5) * CELL, y, (gy - (GRID_H - 1) * 0.5) * CELL)
 
-# ---------------- 路径 ----------------
+# ---------------- 关键节点 ----------------
+const ENTRY_CELL := Vector2i(0, 7)
+const JUNCTION_A := Vector2i(5, 7)   # 第一分流点
+const JUNCTION_B := Vector2i(16, 8)  # 第二汇流点
+const CORE_CELL := Vector2i(21, 8)
+
+# ---------------- 公共路段（全部分支共用） ----------------
+const COMMON_ENTRY_CELLS := [
+	Vector2i(0, 7), Vector2i(1, 7), Vector2i(2, 7), Vector2i(3, 7), Vector2i(4, 7), Vector2i(5, 7),
+]
+const COMMON_EXIT_CELLS := [
+	Vector2i(16, 8), Vector2i(17, 8), Vector2i(18, 8), Vector2i(19, 8), Vector2i(20, 8), Vector2i(21, 8),
+]
+
+# ---------------- 三条分支折点（四方向连通，无对角跳格） ----------------
+# 北线：工业高架走廊（长直道 + 两处转弯，持续火力窗口长）
+const NORTH_ROUTE := [
+	Vector2i(5, 7), Vector2i(5, 6), Vector2i(5, 5), Vector2i(5, 4),
+	Vector2i(6, 4), Vector2i(7, 4), Vector2i(8, 4), Vector2i(9, 4),
+	Vector2i(10, 4), Vector2i(11, 4), Vector2i(12, 4), Vector2i(13, 4),
+	Vector2i(14, 4), Vector2i(15, 4), Vector2i(16, 4),
+	Vector2i(16, 5), Vector2i(16, 6), Vector2i(16, 7), Vector2i(16, 8),
+]
+# 中线：中央废墟广场（R1/R2 双拆后开放，最短、高风险高收益）
+const MID_ROUTE := [
+	Vector2i(5, 7), Vector2i(6, 7), Vector2i(7, 7), Vector2i(8, 7),
+	Vector2i(8, 6), Vector2i(9, 6), Vector2i(10, 6), Vector2i(11, 6),
+	Vector2i(12, 6), Vector2i(13, 6), Vector2i(13, 7),
+	Vector2i(14, 7), Vector2i(15, 7), Vector2i(16, 7), Vector2i(16, 8),
+]
+# 南线：管道控制通道（中等长度 + 狭窄通道，适合减速控制）
+const SOUTH_ROUTE := [
+	Vector2i(5, 7), Vector2i(5, 8), Vector2i(5, 9), Vector2i(5, 10),
+	Vector2i(6, 10), Vector2i(7, 10), Vector2i(8, 10), Vector2i(9, 10),
+	Vector2i(10, 10), Vector2i(11, 10), Vector2i(12, 10), Vector2i(13, 10),
+	Vector2i(14, 10), Vector2i(15, 10), Vector2i(16, 10),
+	Vector2i(16, 9), Vector2i(16, 8),
+]
+
+# 兼容旧接口：PATH_CELLS 表示默认（北线）完整折点；实际寻路使用三分支数据。
 const PATH_CELLS := [
-	Vector2i(0, 7), Vector2i(3, 7), Vector2i(3, 3), Vector2i(8, 3),
-	Vector2i(8, 10), Vector2i(13, 10), Vector2i(13, 5), Vector2i(18, 5),
-	Vector2i(18, 7), Vector2i(19, 7),
+	Vector2i(0, 7), Vector2i(5, 7), Vector2i(5, 4), Vector2i(16, 4),
+	Vector2i(16, 8), Vector2i(21, 8),
 ]
 
-# ---------------- 建造位 ----------------
+const ROUTES := {
+	"north": NORTH_ROUTE,
+	"mid": MID_ROUTE,
+	"south": SOUTH_ROUTE,
+}
+const ROUTE_NAMES := {
+	"north": "北线·工业高架走廊",
+	"mid": "中线·中央废墟广场",
+	"south": "南线·管道控制通道",
+}
+
+# ---------------- 建造位：6 固定战略平台 + 6 自由建造区 ----------------
+const FIXED_PADS := [
+	Vector2i(8, 3), Vector2i(13, 3), Vector2i(10, 5),
+	Vector2i(11, 8), Vector2i(9, 11), Vector2i(14, 11),
+]
+const FREE_PADS := [
+	Vector2i(7, 6), Vector2i(12, 5), Vector2i(9, 7),
+	Vector2i(12, 9), Vector2i(7, 9), Vector2i(15, 9),
+]
 const BUILD_CELLS := [
-	Vector2i(1, 5), Vector2i(1, 10), Vector2i(5, 1), Vector2i(6, 5), Vector2i(6, 12),
-	Vector2i(10, 1), Vector2i(10, 12), Vector2i(15, 3), Vector2i(15, 8), Vector2i(17, 10),
+	Vector2i(8, 3), Vector2i(13, 3), Vector2i(10, 5),
+	Vector2i(11, 8), Vector2i(9, 11), Vector2i(14, 11),
+	Vector2i(7, 6), Vector2i(12, 5), Vector2i(9, 7),
+	Vector2i(12, 9), Vector2i(7, 9), Vector2i(15, 9),
 ]
 
-# ---------------- 可破坏废墟 ----------------
+# ---------------- 可拆除障碍 ----------------
+# R1(8,7)/R2(13,7)：中线必经转折点，双拆才开放中线
+# R3(7,5)/R4(14,9)：战术障碍，拆除后开放附近炮塔部署/视野，不改变敌人路线
+const R1_CELL := Vector2i(8, 7)
+const R2_CELL := Vector2i(13, 7)
+const R3_CELL := Vector2i(7, 5)
+const R4_CELL := Vector2i(14, 9)
 const RUBBLE_CELLS := [
-	Vector2i(6, 7), Vector2i(11, 7), Vector2i(16, 11),
+	Vector2i(8, 7), Vector2i(13, 7), Vector2i(7, 5), Vector2i(14, 9),
 ]
 
-# ============================================================
-# V0.4 动态地形改造参数（集中配置，不与战斗数值混合）
-# ============================================================
-# 中央横廊：仅这些格子可在对应废墟拆除后变为可通行；其余装饰地面永不开放
+# 中线被两处废墟隔断时的格集合：只有 R1+R2 双拆才整体开放
+const MID_GATE_CELLS := [Vector2i(8, 7), Vector2i(13, 7)]
+
+# 兼容 V0.4 的横廊常量：映射到新地图中线专属段，供视觉铺装与历史审计脚本使用
 const CORRIDOR_LEFT_CELLS := [
-	Vector2i(4, 7), Vector2i(5, 7), Vector2i(6, 7), Vector2i(7, 7),
+	Vector2i(6, 7), Vector2i(7, 7), Vector2i(8, 7),
+	Vector2i(8, 6), Vector2i(9, 6), Vector2i(10, 6), Vector2i(11, 6),
 ]
 const CORRIDOR_RIGHT_CELLS := [
-	Vector2i(9, 7), Vector2i(10, 7), Vector2i(11, 7), Vector2i(12, 7),
+	Vector2i(12, 6), Vector2i(13, 6), Vector2i(13, 7),
+	Vector2i(14, 7), Vector2i(15, 7),
 ]
-# 第三处废墟独立小通道（拆除后不改变主路线，纯经济点）
-const CORRIDOR_SIDE_CELLS := [Vector2i(16, 11)]
+const CORRIDOR_SIDE_CELLS := []  # V0.5 无第三处独立通道废墟
 
-# 指定战术墙位：原路径直道 + 横廊格（横廊需先拆废墟开放后才能建墙）
+# ---------------- 战略建墙位（6 个，分布在三条分支的关键直道上） ----------------
 const TACTICAL_WALL_CELLS := [
-	Vector2i(3, 4), Vector2i(3, 5), Vector2i(3, 6),
-	Vector2i(8, 6), Vector2i(8, 8), Vector2i(8, 9),
-	Vector2i(13, 6), Vector2i(13, 8), Vector2i(13, 9),
-	Vector2i(18, 6),
-	Vector2i(4, 7), Vector2i(5, 7), Vector2i(7, 7),
-	Vector2i(9, 7), Vector2i(10, 7), Vector2i(12, 7),
+	Vector2i(6, 4), Vector2i(15, 4),  # 北线 W1/W2
+	Vector2i(7, 7), Vector2i(12, 6),  # 中线 W3/W4
+	Vector2i(6, 10), Vector2i(15, 10), # 南线 W5/W6
 ]
 
-# 固定障碍（设施/集装箱/管道/围栏/机械/残骸/树木/岩石，不含边界墙）
+# 固定障碍（避开全部路线/平台/墙位/废墟/入口核心）
 const STATIC_OBSTACLE_CELLS := [
-	Vector2i(2, 1), Vector2i(16, 1), Vector2i(3, 12),
-	Vector2i(4, 0), Vector2i(13, 0), Vector2i(7, 13), Vector2i(14, 13),
-	Vector2i(11, 1), Vector2i(6, 13), Vector2i(18, 11),
-	Vector2i(9, 3), Vector2i(15, 11),
-	Vector2i(7, 11), Vector2i(11, 2), Vector2i(16, 9),
-	Vector2i(0, 2), Vector2i(0, 9), Vector2i(5, 13), Vector2i(11, 13),
-	Vector2i(18, 1), Vector2i(19, 10), Vector2i(19, 3), Vector2i(8, 0),
-	Vector2i(12, 0), Vector2i(1, 6), Vector2i(17, 6),
-	Vector2i(2, 8), Vector2i(5, 10), Vector2i(12, 12), Vector2i(18, 3),
-	Vector2i(10, 4), Vector2i(15, 6), Vector2i(4, 6), Vector2i(17, 8),
+	Vector2i(1, 1), Vector2i(1, 9), Vector2i(2, 2), Vector2i(2, 10),
+	Vector2i(3, 3), Vector2i(3, 11), Vector2i(4, 4), Vector2i(4, 12),
+	Vector2i(5, 12), Vector2i(6, 6), Vector2i(7, 1), Vector2i(7, 14),
+	Vector2i(8, 12), Vector2i(9, 8), Vector2i(10, 3), Vector2i(10, 14),
+	Vector2i(11, 11), Vector2i(12, 7), Vector2i(13, 2), Vector2i(13, 14),
+	Vector2i(14, 12), Vector2i(15, 6), Vector2i(16, 2), Vector2i(17, 2),
+	Vector2i(17, 10), Vector2i(18, 3), Vector2i(18, 11), Vector2i(19, 4),
+	Vector2i(19, 12), Vector2i(20, 5),
 ]
 
 const WALL_COST := 30
 const WALL_LIMIT := 4
 const RUBBLE_REWARD := 20
-const ENTRY_CELL := Vector2i(0, 7)
-const CORE_CELL := Vector2i(19, 7)
 const BLOCKED_WALL_TEXT := "无法建造：敌人通道被完全阻断"
+
+# ============================================================
+# V0.5.1 炮塔与地形联动参数
+# 注意：不修改 TOWERS 表的基础数值；以下为运行时叠加的地形效果。
+# ============================================================
+# 高地平台：占据制高点，提供小幅射程/爆炸半径优势（真实加成，非视觉）
+# P1(8,3)/P2(13,3) 俯瞰北线长直道；P4(11,8) 俯瞰中线广场；P6(14,11) 俯瞰南线
+const HIGH_GROUND_PADS := [
+	Vector2i(8, 3), Vector2i(13, 3), Vector2i(11, 8), Vector2i(14, 11),
+]
+const HIGH_GROUND_RANGE_BONUS := 0.6      # 高地机枪/塔射程 +0.6 格
+const HIGH_GROUND_SPLASH_BONUS := 0.25    # 高地重炮爆炸半径 +0.25 格
+# 视线遮挡：完整高墙（玩家战术墙）阻挡机枪直射；低矮掩体不阻挡
+const LOS_BLOCK_TACTICAL_WALL := true
+const LOS_BLOCK_STATIC_OBSTACLE := false  # 低矮掩体不完全阻挡
 
 # ---------------- 炮塔 ----------------
 const TOWERS := {

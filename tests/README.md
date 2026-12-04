@@ -112,6 +112,23 @@ tests/
 
 这些项目**不计入 PASS**，也不得用无头结果替代人工试玩结论。
 
+## 四之二、V0.5.x 新增脚本（与上面同一规则）
+
+| 脚本 | 模式 | 是否进 `run_tests.ps1` | 内容 |
+|---|---|---|---|
+| `cases/v045_cases.gd` | 无头 | 是 | V0.4.5 炮塔拾取/预览/路线覆盖 |
+| `cases/v052_cases.gd` | 无头 | 是 | V0.5.2 目标锁定 29 项 |
+| `cases/v052_rubble_cases.gd` | 无头 | 是 | V0.5.2 废墟选中/拆除 21 项 |
+| `cases/v052a_cases.gd` | 无头 | 是 | V0.5.2a 建造/地形模式互斥 35 项 |
+| `capture_v052_gui.gd` | 窗口 | 否 | V0.5.2 废墟交互 18 项真实鼠标验收 |
+| `capture_v052_panel.gd` | 窗口 | 否 | V0.5.2 拆除面板战略说明 7 项 |
+| `capture_v052a_gui.gd` | 窗口 | 否 | V0.5.2a 模式互斥 27 项真实点击/按键验收 |
+| `capture_v052a_before.gd` | 窗口 | 否 | V0.5.2a 修复前后对照取证（`V052A_TAG=after` 切换输出名） |
+| `v052_target_diag.gd` | 无头只读 | 否 | 跨路线进度偏差、新旧评分分歧诊断 |
+| `v052_legacy_compare.gd` | 窗口 | 否 | V0.5.2 炮塔修复前后 A/B 对照 + 特写截图 |
+
+> `v050_vertical_slice.gd`、`v050_terrain_tower_test.gd` 为独立无头回归脚本，需单独执行，未编入统一入口。
+
 ## 五、环境说明
 
 - 引擎：Godot 4.7.2-stable，Compatibility / GL Compatibility，Windows 11。

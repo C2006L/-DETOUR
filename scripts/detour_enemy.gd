@@ -18,6 +18,9 @@ var is_boss: bool = false
 var path: Array[Vector3] = []
 var path_index: int = 0
 var progress: float = 0.0
+# V0.5.2：本敌人所走分支的累计长度（与 path 等长），用于 O(1) 归一化进度。
+# 旧实现借用主路线的几何/总长来解释其他分支的下标，跨路线进度被系统性高估。
+var _cum: Array[float] = []
 
 var slow_factor: float = 1.0
 var slow_timer: float = 0.0
@@ -30,6 +33,7 @@ var _rotors: Array[Node3D] = []
 var _anim_time: float = 0.0
 var _flash_timer: float = 0.0
 var path_manager: PathManager
+var route_key: String = "north"   # V0.5：该敌人所走的分支，供动态重寻路使用
 
 # 血条专用 unshaded 材质缓存：不受场景光照影响，避免暗场景把血量压成黑色
 static var _hp_bar_mats: Dictionary = {}
@@ -47,12 +51,15 @@ static func _hp_bar_mat(color: Color) -> StandardMaterial3D:
 	_hp_bar_mats[key] = m
 	return m
 
-func setup(type: String, points: Array[Vector3], manager: PathManager) -> void:
+func setup(type: String, points: Array[Vector3], manager: PathManager,
+		route: String = "north") -> void:
 	# 暂停时冻结移动/动画；根节点 main 为 ALWAYS，子节点需显式声明 PAUSABLE
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	enemy_type = type
 	path = points.duplicate()
+	_cum = PathManager.cumulative_lengths(path)
 	path_manager = manager
+	route_key = route
 	var cfg: Dictionary = DetourConfig.ENEMIES[type]
 	max_hp = float(cfg["hp"])
 	hp = max_hp
@@ -164,6 +171,8 @@ func _physics_process(delta: float) -> void:
 	var dist := offset.length()
 	if dist < 0.16:
 		path_index += 1
+		# 进度在每个物理帧都刷新（含切点帧），避免 progress 长时间停留旧值
+		progress = _compute_progress()
 		if path_index >= path.size():
 			reached_core.emit(self)
 			return
@@ -172,12 +181,42 @@ func _physics_process(delta: float) -> void:
 	velocity = dir * move_speed * slow_factor
 	move_and_slide()
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(-dir.x, -dir.z), 0.25)
-	progress = path_manager.progress_at(global_position, path_index)
+	progress = _compute_progress()
 
 	for i in range(4):
 		var leg: Node3D = model.get_node_or_null("Leg%d" % i)
 		if leg and i < _leg_base_y.size():
 			leg.position.y = _leg_base_y[i] + sin(_anim_time * (10.0 if enemy_type == "scout" else 6.0) + float(i) * PI) * 0.05
+
+# V0.5.2：按本敌人自身分支几何计算归一化进度 [0,1]。
+# 走南线的敌人不再用主（北）路线的点与总长来解释自己的下标。
+func _compute_progress() -> float:
+	if path.size() < 2:
+		return 0.0
+	if _cum.size() != path.size():
+		_cum = PathManager.cumulative_lengths(path)
+	return PathManager.path_progress_cached(path, _cum, path_index, global_position)
+
+# V0.5 动态重寻路：路线变化后从敌人当前所在格接入新分支，保持进度连续。
+# 找到当前世界坐标最接近的路线格，以该格为新的路径起点重建 path。
+# 因路线的公共入口/终点段相同，敌人实际是在分支段上切换，进度自然衔接。
+func reroute(new_points: Array[Vector3]) -> void:
+	if new_points.is_empty():
+		return
+	var best_idx := 0
+	var best_dist := INF
+	for i in range(new_points.size()):
+		var d := new_points[i].distance_to(global_position)
+		if d < best_dist:
+			best_dist = d
+			best_idx = i
+	path = new_points.duplicate()
+	_cum = PathManager.cumulative_lengths(path)
+	# 从最近点的下一个点继续；若已在末端则直接到核心
+	path_index = mini(best_idx + 1, path.size())
+	progress = _compute_progress()
+	if path_index >= path.size():
+		reached_core.emit(self)
 
 func apply_slow(factor: float, duration: float) -> void:
 	slow_factor = minf(slow_factor, 1.0 - factor)

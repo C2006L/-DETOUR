@@ -14,51 +14,42 @@ func run(h) -> void:
 	m._cancel_terrain_mode()
 	m._discard_terrain_preview()
 
-	# 1. 初始动态路径与设计一致
+	# 1. 初始三分支：北/南开放、中线关闭（V0.5 裂变中枢）
 	var cells = m.path_manager.get_current_cells()
-	var expected: Array[Vector2i] = GD.expand_poly_path(C.PATH_CELLS)
-	var identical: bool = cells.size() == expected.size()
-	if identical:
-		for i in range(cells.size()):
-			if cells[i] != expected[i]:
-				identical = false
-				break
-	h.ok(identical and is_equal_approx(m.path_manager.get_path_length(), 37.0),
-		"T-TERRAIN-01 初始A*路径与原始37格路线一致",
+	h.ok(m.path_manager.route_available("north") and not m.path_manager.route_available("mid")
+		and m.path_manager.route_available("south"),
+		"T-TERRAIN-01 初始北/南线开放，中线关闭（R1/R2未拆）",
 		"cells=%d len=%.1f" % [cells.size(), m.path_manager.get_path_length()])
+	h.ok(m.path_manager.get_route_cells("north").size() - 1 == 28
+		and m.path_manager.get_route_cells("south").size() - 1 == 26,
+		"T-TERRAIN-01b 北线28段/南线26段（设计长度）")
 
 	# 2. 拆除废墟后正确更新通行状态
 	var g = m.path_manager.grid
-	var cell_r = C.RUBBLE_CELLS[0]  # (6,7)
+	var cell_r = C.R1_CELL  # (8,7)
 	h.ok(not g.is_passable(cell_r) and g.can_clear_rubble(cell_r),
-		"T-TERRAIN-02a 废墟初始不可通行且可拆")
-	# V0.4.1：中央横廊设计为 R1+R2 共同打通，单拆 R1 后该格不立即通行。
-	# 断言改为"已拆除且不可重复拆"；通行整体开放由 T-02e 验证。
+		"T-TERRAIN-02a R1废墟初始不可通行且可拆")
 	h.ok(g.clear_rubble(cell_r) and not g.can_clear_rubble(cell_r),
 		"T-TERRAIN-02b 拆除后状态更新且不可重复拆")
 	g.reset()
 
-	# 2c/2d (V0.4.1)：仅拆一处废墟，路线仍为 37（横廊仍被另一处废墟隔断）。
-	# 用 duplicate 的临时 grid 计算，不污染正式地图状态。
-	var tmp1 = g.duplicate()
-	tmp1.clear_rubble(C.RUBBLE_CELLS[0])  # 仅拆 R1(6,7)
-	var path_r1: Array = m.path_manager.calculate_path(tmp1)
-	var len_r1: int = path_r1.size() - 1
-	h.ok(len_r1 == 37, "T-TERRAIN-02c 仅拆R1路线仍37", "len=%d" % len_r1)
-	var tmp2 = g.duplicate()
-	tmp2.clear_rubble(C.RUBBLE_CELLS[1])  # 仅拆 R2(11,7)
-	var path_r2: Array = m.path_manager.calculate_path(tmp2)
-	var len_r2: int = path_r2.size() - 1
-	h.ok(len_r2 == 37, "T-TERRAIN-02d 仅拆R2路线仍37", "len=%d" % len_r2)
-	var tmp12 = g.duplicate()
-	tmp12.clear_rubble(C.RUBBLE_CELLS[0])
-	tmp12.clear_rubble(C.RUBBLE_CELLS[1])
-	var path_both: Array = m.path_manager.calculate_path(tmp12)
-	var len_both: int = path_both.size() - 1
-	h.ok(len_both == 23 and tmp12.is_passable(Vector2i(5,7)) and tmp12.is_passable(Vector2i(10,7)),
-		"T-TERRAIN-02e 双拆后横廊整体开放路线23", "len=%d" % len_both)
+	# 2c/2d：仅拆一处废墟，中线仍关闭（另一处废墟仍隔断）
+	var pm = m.path_manager
+	pm.reset_grid()
+	pm.apply_terrain_change("clear_rubble", C.R1_CELL)
+	h.ok(not pm.route_available("mid"), "T-TERRAIN-02c 仅拆R1中线仍关闭")
+	pm.reset_grid()
+	pm.apply_terrain_change("clear_rubble", C.R2_CELL)
+	h.ok(not pm.route_available("mid"), "T-TERRAIN-02d 仅拆R2中线仍关闭")
+	pm.reset_grid()
+	pm.apply_terrain_change("clear_rubble", C.R1_CELL)
+	pm.apply_terrain_change("clear_rubble", C.R2_CELL)
+	var mid_cells: Array = pm.get_route_cells("mid")
+	h.ok(pm.route_available("mid") and mid_cells.size() - 1 == 24,
+		"T-TERRAIN-02e 双拆后中线开放，长度24段", "len=%d" % (mid_cells.size() - 1))
 
 	# 3. 废墟重复点击不能重复获得金币
+	m.path_manager.reset_grid()  # 恢复废墟初始状态（T-02e 曾双拆）
 	var gold0: int = m.gold
 	var node = m.world.rubble_nodes[0]
 	m._try_clear_rubble(node)
@@ -69,67 +60,70 @@ func run(h) -> void:
 		"T-TERRAIN-03 同一废墟只奖励一次",
 		"%d→%d→%d" % [gold0, gold1, gold2])
 
-	# 4. 拆除预览与正式路径一致
+	# 4. 拆除预览与正式路径一致：单拆不开中线，双拆开中线
 	g.reset()
 	m.path_manager.reset_grid()
-	var info = m.path_manager.preview_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
-	var preview_len: float = float(info["length"])
-	# V0.4.1：单拆一处不改道（37），预览与正式路径必须一致。
-	h.ok(bool(info["ok"]) and is_equal_approx(preview_len, 37.0),
-		"T-TERRAIN-04a 单拆预览预测路线仍37格", "len=%.1f" % preview_len)
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
-	h.ok(is_equal_approx(m.path_manager.get_path_length(), preview_len),
-		"T-TERRAIN-04b 正式路径与预览一致", "len=%.1f" % m.path_manager.get_path_length())
-	# 第二处拆除后才形成 23 格捷径，且预览预测=正式
+	var info = m.path_manager.preview_terrain_change("clear_rubble", C.R1_CELL)
+	h.ok(bool(info["ok"]) and String(info["opened_route"]) != "mid",
+		"T-TERRAIN-04a 单拆R1预览不开放中线", "opened=%s" % String(info["opened_route"]))
+	m.path_manager.apply_terrain_change("clear_rubble", C.R1_CELL)
+	h.ok(not m.path_manager.route_available("mid"),
+		"T-TERRAIN-04b 正式状态中线仍关闭")
 	m.path_manager.reset_grid()
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
-	var info2 = m.path_manager.preview_terrain_change("clear_rubble", C.RUBBLE_CELLS[1])
-	h.ok(is_equal_approx(float(info2["length"]), 23.0),
-		"T-TERRAIN-04c 双拆预览预测路线23格", "len=%.1f" % float(info2["length"]))
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[1])
-	h.ok(is_equal_approx(m.path_manager.get_path_length(), 23.0),
-		"T-TERRAIN-04d 双拆正式路径23与预览一致", "len=%.1f" % m.path_manager.get_path_length())
+	m.path_manager.apply_terrain_change("clear_rubble", C.R1_CELL)
+	var info2 = m.path_manager.preview_terrain_change("clear_rubble", C.R2_CELL)
+	h.ok(String(info2["opened_route"]) == "mid" and is_equal_approx(float(info2["routes"]["mid"]), 24.0),
+		"T-TERRAIN-04c 双拆预览预测开放中线24段", "opened=%s" % String(info2["opened_route"]))
+	m.path_manager.apply_terrain_change("clear_rubble", C.R2_CELL)
+	h.ok(m.path_manager.route_available("mid")
+		and (m.path_manager.get_route_cells("mid").size() - 1) == 24,
+		"T-TERRAIN-04d 双拆正式中线开放与预览一致")
 
 	# 5. 取消预览不修改正式数据
 	m.path_manager.reset_grid()
 	var before_len: float = m.path_manager.get_path_length()
 	var before_gold: int = m.gold
 	m._on_terrain_mode_requested("wall")
-	m.path_manager.preview_terrain_change("build_wall", Vector2i(5, 7))
+	m.path_manager.preview_terrain_change("build_wall", Vector2i(6, 4))
 	m._on_terrain_cancel_requested()
 	h.ok(is_equal_approx(m.path_manager.get_path_length(), before_len) and m.gold == before_gold
 		and m.terrain_mode == m.TerrainMode.NONE and not m.ui.terrain_panel_visible(),
 		"T-TERRAIN-05 取消预览不改路径/金币/模式")
 
-	# 6. 合法建墙正确扣除金币
+	# 6. 合法建墙正确扣除金币（北线W1=(6,4)，建后北线关闭但南线仍在）
 	m.path_manager.reset_grid()
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
 	var gold_w: int = m.gold
-	m._execute_terrain("build_wall", Vector2i(5, 7))
-	h.ok(m.gold == gold_w - C.WALL_COST and m.path_manager.grid.is_wall(Vector2i(5, 7)),
+	m._execute_terrain("build_wall", Vector2i(6, 4))
+	h.ok(m.gold == gold_w - C.WALL_COST and m.path_manager.grid.is_wall(Vector2i(6, 4)),
 		"T-TERRAIN-06 合法建墙扣30金并生成墙体",
 		"gold=%d→%d" % [gold_w, m.gold])
 
-	# 7. 非法建墙不扣除金币（封路）
+	# 7. 非墙位白名单格不可建墙（入口(0,7)不在战术墙位列表）
 	m.path_manager.reset_grid()
 	var gold_bad: int = m.gold
-	m._execute_terrain("build_wall", Vector2i(3, 6))
-	h.ok(m.gold == gold_bad and not m.path_manager.grid.is_wall(Vector2i(3, 6)),
-		"T-TERRAIN-07 完全封路的建墙被拒绝且不扣钱")
+	m._execute_terrain("build_wall", Vector2i(0, 7))
+	h.ok(m.gold == gold_bad and not m.path_manager.grid.is_wall(Vector2i(0, 7)),
+		"T-TERRAIN-07 非白名单格建墙被拒绝且不扣钱")
 
-	# 8. 完全封路操作被拒绝（含校验原因）
+	# 8. 完全封路被拒绝：三分支全封时最后一块墙必须被拒。
+	# 北线 W1(6,4)、南线 W5(6,10) 各封一条；先双拆让中线开，再用 W3(7,7) 封中线——
+	# 但 WALL_LIMIT=4，需验证封死所有可用分支的那次操作被拒。
 	m.path_manager.reset_grid()
-	var bad = m.path_manager.preview_terrain_change("build_wall", Vector2i(3, 6))
+	# 先封北线和南线（此时中线关闭，只剩中线不可用 → 实际只剩...验证预览）
+	# 场景：初始北+南可用，封掉北线W1、南线W5后应无路可走 → 第二块被拒
+	m.path_manager.apply_terrain_change("build_wall", Vector2i(6, 4))  # 封北线
+	var bad = m.path_manager.preview_terrain_change("build_wall", Vector2i(6, 10))  # 封南线
 	h.ok(not bool(bad["ok"]) and String(bad["reason"]) == C.BLOCKED_WALL_TEXT,
-		"T-TERRAIN-08 封路校验返回指定提示", String(bad["reason"]))
+		"T-TERRAIN-08 封死最后一条可用分支被拒", String(bad["reason"]))
 
 	# 9. 墙体数量上限正确
 	m.path_manager.reset_grid()
-	for cell in [Vector2i(3,4), Vector2i(3,5), Vector2i(3,6)]:
+	# V0.5 白名单墙位：先双拆开中线，用中线W3/W4 + 北线W2 做计数（不封死全部）
+	m.path_manager.apply_terrain_change("clear_rubble", C.R1_CELL)
+	m.path_manager.apply_terrain_change("clear_rubble", C.R2_CELL)
+	for cell in [Vector2i(7,7), Vector2i(12,6), Vector2i(15,4)]:
 		m.path_manager.grid.place_wall(cell)
 	var count3: int = m.path_manager.grid.wall_count()
-	var info_limit = m.path_manager.validate_terrain_change("build_wall", Vector2i(8,6))
-	# (3,6) 初始会封路，此处仅验证计数与上限判定逻辑
 	h.ok(count3 == 3 and m.path_manager.grid.wall_count() <= C.WALL_LIMIT,
 		"T-TERRAIN-09 墙体计数正确且上限参数生效", "count=%d" % count3)
 	h.note("墙体上限4块的完整交互", "上限分支在 validate_terrain_change 中按 WALL_LIMIT 判定；" +
@@ -140,63 +134,61 @@ func run(h) -> void:
 	var old_gold: int = m.gold
 	m.gold = 0
 	m._on_terrain_mode_requested("wall")
-	m._handle_terrain_click(C.grid_to_world(8, 6, 0.3))
-	h.ok(m.gold == 0 and not m.path_manager.grid.is_wall(Vector2i(8, 6)),
+	m._handle_terrain_click(C.grid_to_world(6, 4, 0.3))
+	h.ok(m.gold == 0 and not m.path_manager.grid.is_wall(Vector2i(6, 4)),
 		"T-TERRAIN-10 金币不足时建墙被拒绝")
 	m.gold = old_gold
 	m._cancel_terrain_mode()
 
-	# 11. 拆除自建墙体正确恢复地形（恢复到建墙前的地形与通行状态，不是无条件可通行）
+	# 11. 拆除自建墙体正确恢复地形（恢复到建墙前的地形与通行状态）
 	m.path_manager.reset_grid()
-	# 用双拆后的横廊格验证：此时 (5,7) 通行=true，建墙后拆墙应恢复 true
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[1])
-	var before_type: int = m.path_manager.grid.get_terrain(Vector2i(5,7))
-	var before_pass: bool = m.path_manager.grid.is_passable(Vector2i(5,7))
-	m.path_manager.apply_terrain_change("build_wall", Vector2i(5,7))
-	var wall_type: int = m.path_manager.grid.get_terrain(Vector2i(5,7))
-	m.path_manager.apply_terrain_change("remove_wall", Vector2i(5,7))
-	var after_type: int = m.path_manager.grid.get_terrain(Vector2i(5,7))
-	var after_pass: bool = m.path_manager.grid.is_passable(Vector2i(5,7))
+	m.path_manager.apply_terrain_change("clear_rubble", C.R1_CELL)
+	m.path_manager.apply_terrain_change("clear_rubble", C.R2_CELL)
+	var wc: Vector2i = Vector2i(7, 7)  # 中线W3
+	var before_type: int = m.path_manager.grid.get_terrain(wc)
+	var before_pass: bool = m.path_manager.grid.is_passable(wc)
+	m.path_manager.apply_terrain_change("build_wall", wc)
+	var wall_type: int = m.path_manager.grid.get_terrain(wc)
+	m.path_manager.apply_terrain_change("remove_wall", wc)
+	var after_type: int = m.path_manager.grid.get_terrain(wc)
+	var after_pass: bool = m.path_manager.grid.is_passable(wc)
 	h.ok(wall_type != before_type and after_type == before_type and after_pass == before_pass,
 		"T-TERRAIN-11 拆除自建墙恢复原地形与通行性",
 		"before=%d/%s wall=%d after=%d/%s" % [before_type, before_pass, wall_type, after_type, after_pass])
 
-	# 12. 建墙与拆墙后路径正确更新
+	# 12. 建墙封中线后中线关闭，拆墙后中线重新开放
 	m.path_manager.reset_grid()
-	var len0: float = m.path_manager.get_path_length()
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[1])
-	var len_short: float = m.path_manager.get_path_length()
-	m.path_manager.apply_terrain_change("build_wall", Vector2i(5,7))
-	var len_wall: float = m.path_manager.get_path_length()
-	m.path_manager.apply_terrain_change("remove_wall", Vector2i(5,7))
-	var len_back: float = m.path_manager.get_path_length()
-	h.ok(is_equal_approx(len0, 37.0) and is_equal_approx(len_short, 23.0)
-		and is_equal_approx(len_wall, 31.0) and is_equal_approx(len_back, 23.0),
-		"T-TERRAIN-12 建墙/拆墙路径长度正确更新",
-		"%.0f→%.0f→%.0f→%.0f" % [len0, len_short, len_wall, len_back])
+	m.path_manager.apply_terrain_change("clear_rubble", C.R1_CELL)
+	m.path_manager.apply_terrain_change("clear_rubble", C.R2_CELL)
+	var mid_before: bool = m.path_manager.route_available("mid")
+	m.path_manager.apply_terrain_change("build_wall", Vector2i(7, 7))
+	var mid_wall: bool = m.path_manager.route_available("mid")
+	m.path_manager.apply_terrain_change("remove_wall", Vector2i(7, 7))
+	var mid_back: bool = m.path_manager.route_available("mid")
+	h.ok(mid_before and not mid_wall and mid_back,
+		"T-TERRAIN-12 建墙封中线/拆墙开中线正确更新",
+		"%s→%s→%s" % [mid_before, mid_wall, mid_back])
 
-	# 13. 敌人严格沿新路径移动（检查新路径首段世界点）
+	# 13. 敌人路径点来自当前正式路线（首点=入口，点数为活跃分支格数）
 	m.path_manager.reset_grid()
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
-	m.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[1])
-	m.path_manager.apply_terrain_change("build_wall", Vector2i(5,7))
 	var pts = m.path_manager.get_points()
-	h.ok(pts.size() == 32 and is_equal_approx(pts[0].x, C.grid_to_world(0,7,0).x),
+	var active_cells: Array = m.path_manager.get_route_cells(m.path_manager.get_active_route())
+	h.ok(pts.size() == active_cells.size()
+		and is_equal_approx(pts[0].x, C.grid_to_world(0,7,0).x),
 		"T-TERRAIN-13 敌人路径点来自当前正式路线", "points=%d" % pts.size())
 
-	# 14. 战斗阶段禁止地形编辑
+	# 14. V0.5 战斗阶段允许改道（动态重寻路）
 	m.path_manager.reset_grid()
 	m.wave_active = true
 	var g_pre: int = m.gold
 	m._on_terrain_mode_requested("wall")
-	h.ok(m.terrain_mode == m.TerrainMode.NONE,
-		"T-TERRAIN-14 战斗阶段禁止进入地形编辑模式")
-	m._execute_terrain("build_wall", Vector2i(8,6))
-	h.ok(m.gold == g_pre and not m.path_manager.grid.is_wall(Vector2i(8,6)),
-		"T-TERRAIN-14b 战斗阶段地形操作无效")
+	h.ok(m.terrain_mode == m.TerrainMode.WALL,
+		"T-TERRAIN-14 战斗阶段可进入地形编辑（V0.5动态改道）")
+	m._execute_terrain("build_wall", Vector2i(6, 4))
+	h.ok(m.gold == g_pre - C.WALL_COST and m.path_manager.grid.is_wall(Vector2i(6, 4)),
+		"T-TERRAIN-14b 战斗阶段建墙生效并扣钱")
 	m.wave_active = false
+	m._cancel_terrain_mode()
 
 	# 15. 开始波次时清理所有未提交预览
 	m.path_manager.reset_grid()
@@ -213,14 +205,13 @@ func run(h) -> void:
 	# 16. 暂停和倍速不破坏地形状态
 	m.path_manager.reset_grid()
 	h.ensure_paused(true)
-	m._execute_terrain("clear_rubble", C.RUBBLE_CELLS[0])
+	m._execute_terrain("clear_rubble", C.R1_CELL)
 	var len_p: float = m.path_manager.get_path_length()
 	var gold_p: int = m.gold
-	var rubble_gone: bool = not m.path_manager.grid.can_clear_rubble(C.RUBBLE_CELLS[0])
+	var rubble_gone: bool = not m.path_manager.grid.can_clear_rubble(C.R1_CELL)
 	m.ui._on_speed()
 	h.ensure_paused(false)
-	# V0.4.1：单拆不改道（37）；暂停/倍速不破坏已提交地形状态。
-	h.ok(is_equal_approx(len_p, 37.0) and m.gold == gold_p and rubble_gone
+	h.ok(not m.path_manager.route_available("mid") and m.gold == gold_p and rubble_gone
 		and is_equal_approx(m.path_manager.get_path_length(), len_p),
 		"T-TERRAIN-16 暂停/倍速不破坏地形状态",
 		"len=%.1f gold=%d rubble_gone=%s" % [m.path_manager.get_path_length(), m.gold, rubble_gone])
@@ -229,19 +220,18 @@ func run(h) -> void:
 
 	# 17. 游戏重开后地图/废墟/墙体正确重置
 	m.path_manager.reset_grid()
-	m._execute_terrain("clear_rubble", C.RUBBLE_CELLS[0])
-	m._execute_terrain("build_wall", Vector2i(8,6))
+	m._execute_terrain("clear_rubble", C.R1_CELL)
+	m._execute_terrain("build_wall", Vector2i(6, 4))
 	h.step(1)
-	# reload 场景验证
 	h.change_scene_to_file("res://main.tscn")
 	await h.process_frame
 	await h.process_frame
 	var m2 = h.current_scene
 	h.main = m2
 	h.ok(m2.path_manager.grid.wall_count() == 0
-		and m2.path_manager.grid.can_clear_rubble(C.RUBBLE_CELLS[0])
-		and is_equal_approx(m2.path_manager.get_path_length(), 37.0)
-		and m2.world.rubble_nodes.size() == 3,
+		and m2.path_manager.grid.can_clear_rubble(C.R1_CELL)
+		and (m2.path_manager.get_route_cells("north").size() - 1) == 28
+		and m2.world.rubble_nodes.size() == 4,
 		"T-TERRAIN-17 重开后地图/废墟/墙体完全重置")
 
 	# 18. 游戏结束后禁止地形编辑
@@ -249,27 +239,28 @@ func run(h) -> void:
 	m2._end_game(true)
 	var gold_end: int = m2.gold
 	m2._on_terrain_mode_requested("wall")
-	m2._execute_terrain("build_wall", Vector2i(8,6))
+	m2._execute_terrain("build_wall", Vector2i(6, 4))
 	h.ok(m2.terrain_mode == m2.TerrainMode.NONE and m2.gold == gold_end
-		and not m2.path_manager.grid.is_wall(Vector2i(8,6)),
+		and not m2.path_manager.grid.is_wall(Vector2i(6, 4)),
 		"T-TERRAIN-18 游戏结束后禁止地形编辑")
 	h.ensure_paused(false)
 
-	# 19. 三种战术布局均能正常完成战斗流程（几何/路径层面）
-	h.note("T-TERRAIN-19 三种布局完整战斗流程",
-		"A原始37/B双拆23/C双拆+墙31 的路径长度经实际A*验证；" +
-		"三套布局各跑完整三波的实测见独立脚本 tests/smoke_layouts.gd（3/3 PASS，注入金币满塔，不代表平衡结论）")
+	# 19. 三种战术布局（V0.5：三分支 + 双拆开放中线 + 建墙封分支）
+	h.note("T-TERRAIN-19 三种路线布局",
+		"北线28/南线26初始开放，中线24需双拆开放；建墙可封锁分支。")
 	m2.path_manager.reset_grid()
-	var la: float = m2.path_manager.get_path_length()
-	m2.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[0])
-	m2.path_manager.apply_terrain_change("clear_rubble", C.RUBBLE_CELLS[1])
-	var lb: float = m2.path_manager.get_path_length()
-	m2.path_manager.apply_terrain_change("build_wall", Vector2i(5,7))
-	var lc: float = m2.path_manager.get_path_length()
-	h.ok(is_equal_approx(la,37.0) and is_equal_approx(lb,23.0) and is_equal_approx(lc,31.0),
-		"T-TERRAIN-19a 三种战术布局路径有效且互不相同",
-		"A=%.0f B=%.0f C=%.0f" % [la, lb, lc])
-	h.manual("三种布局的实际三波战斗手动试玩", "需人工确认火力覆盖差异与平衡，未用无头测试替代")
+	var a_north: bool = m2.path_manager.route_available("north")
+	var a_south: bool = m2.path_manager.route_available("south")
+	var a_mid0: bool = m2.path_manager.route_available("mid")
+	m2.path_manager.apply_terrain_change("clear_rubble", C.R1_CELL)
+	m2.path_manager.apply_terrain_change("clear_rubble", C.R2_CELL)
+	var b_mid: bool = m2.path_manager.route_available("mid")
+	m2.path_manager.apply_terrain_change("build_wall", Vector2i(7, 7))  # 封中线
+	var c_mid: bool = m2.path_manager.route_available("mid")
+	h.ok(a_north and a_south and not a_mid0 and b_mid and not c_mid,
+		"T-TERRAIN-19a 三路线布局：初始双线/双拆开中线/建墙封中线",
+		"N=%s S=%s M0=%s MB=%s MC=%s" % [a_north, a_south, a_mid0, b_mid, c_mid])
+	h.manual("三种布局的实际战斗手动试玩", "需人工确认火力覆盖差异与平衡，未用无头测试替代")
 
 	# 21. (V0.4.1) 合法但路线不变的墙位给出明确提示，避免误操作
 	var noop_info := {"ok": true, "delta": 0.0, "length": 37.0, "reason": ""}
@@ -286,7 +277,7 @@ func run(h) -> void:
 
 	# 20. 原有战斗/经济/暂停/波次/结算回归
 	h.ok(m2.path_manager.get_point(m2.path_manager.point_count()-1).distance_to(
-			C.grid_to_world(19,7,C.ROAD_Y+0.30)) < 0.01
+			C.grid_to_world(21,8,C.ROAD_Y+0.30)) < 0.01
 		and m2.path_manager.progress_at(m2.path_manager.get_point(0), 0) >= 0.0,
 		"T-TERRAIN-20 路径端点与进度接口回归正常")
 

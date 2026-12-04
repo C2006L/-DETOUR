@@ -18,8 +18,35 @@ var cooldown: float = 0.0
 var model: Node3D
 var head: Node3D
 var detection: Area3D
+# V0.4.5 独立拾取体：覆盖整座炮塔可见模型，专用碰撞层 8（值 128），
+# 不参与敌人/子弹/物理碰撞。命中后由 meta 的 tower_ref 直接定位到本塔。
+const PICK_LAYER := 8  # 位掩码值 = 1 << (8-1) = 128
+var pick_area: Area3D = null
+var hovered: bool = false
 var main_ref: Node
 var _spin: float = 0.0
+# V0.5.1 地形联动：高地加成 + 视线状态
+var on_high_ground: bool = false
+var base_range: float = 4.5
+var base_splash: float = 0.0
+
+# ============================================================
+# V0.5.2 目标锁定（Target Lock）状态机
+# 旧实现每帧调用 _find_target() 重选目标，且“开火”只看冷却不看是否已瞄准：
+# 多路线敌人并存时目标反复切换 → 炮口持续摆动、开火瞬间被强制扭头。
+# 现在改成：无目标才索敌 → 锁定后只要仍有效就保持 → 仅死亡/出射程/视线断才释放。
+# 旋转与冷却完全解耦：冷却就绪但未进入角度容差时保持待发，进入容差才真正开火，
+# 且只有成功开火才重置冷却。
+# ============================================================
+var current_target: DetourEnemy = null
+var shots_fired: int = 0        # 累计成功开火次数（诊断/测试用，不参与战斗数值）
+var target_switches: int = 0    # 锁定目标发生变更的次数（诊断/测试用）
+var aim_tolerance: float = 0.12  # rad ≈ 6.9°，炮口进入此误差才开火
+var aim_speed_min: float = 7.0   # rad/s，转速下限，保证一定能在有限时间内对准
+var stall_limit: float = 1.0     # s，安全网：锁定却长时间无法对准则强制开火
+var _stall_time: float = 0.0
+var stall_fires: int = 0         # 安全网实际触发次数（正常应恒为 0）
+var last_aim_error: float = 0.0  # 最近一帧的瞄准误差（测试可读）
 
 func setup(type: String, slot: int, ref: Node) -> void:
 	# 暂停时冻结索敌/冷却/旋转；根节点 main 为 ALWAYS，子节点需显式声明 PAUSABLE
@@ -29,13 +56,21 @@ func setup(type: String, slot: int, ref: Node) -> void:
 	main_ref = ref
 	var cfg: Dictionary = DetourConfig.TOWERS[type]
 	range = float(cfg["range"])
+	base_range = range
 	damage = float(cfg["damage"])
 	interval = float(cfg["interval"])
 	splash = float(cfg.get("splash", 0.0))
+	base_splash = splash
 	slow = float(cfg.get("slow", 0.0))
 	slow_duration = float(cfg.get("slow_duration", 1.5))
 	projectile_speed = float(cfg.get("projectile_speed", 0.0))
 	invested = int(cfg["cost"])
+	# V0.5.1 高地联动：地图制高点提供小幅射程与爆炸半径加成（叠加，不改基础数值）
+	on_high_ground = PathManager.is_high_ground(DetourConfig.BUILD_CELLS[slot])
+	if on_high_ground:
+		range += DetourConfig.HIGH_GROUND_RANGE_BONUS
+		if splash > 0.0:
+			splash += DetourConfig.HIGH_GROUND_SPLASH_BONUS
 
 	match type:
 		"minigun": model = DetourModels.build_minigun()
@@ -55,28 +90,144 @@ func setup(type: String, slot: int, ref: Node) -> void:
 	detection.add_child(col)
 	add_child(detection)
 
+	_build_pick_area()
+
+# ------------------------------------------------------------
+# V0.4.5 独立拾取碰撞体：一个覆盖整座可见炮塔的 Box，放在专用碰撞层 8。
+# 只被主控的射线查询（collision_mask=128）命中，不与敌人(layer2)/子弹(layer4)
+# 互相检测，也不参与 move_and_slide 等物理过程。
+# 尺寸按三类模型包围范围取包络，炮管前伸（-Z）也纳入，确保点顶部/炮管/装甲/底座
+# 都命中同一个 Area。
+# ------------------------------------------------------------
+func _build_pick_area() -> void:
+	pick_area = Area3D.new()
+	pick_area.name = "PickArea"
+	pick_area.collision_layer = 128  # 第 8 层
+	pick_area.collision_mask = 0     # 不主动检测任何物理体
+	pick_area.monitoring = false
+	pick_area.set_meta("tower_ref", self)
+	var box := BoxShape3D.new()
+	# 包络：X ±0.78，Y 0.00~2.00（中心 1.00），Z ±1.05（前伸炮管含在内）
+	box.size = Vector3(1.56, 2.00, 2.10)
+	var shape_node := CollisionShape3D.new()
+	shape_node.name = "PickShape"
+	shape_node.shape = box
+	shape_node.position = Vector3(0, 1.00, -0.10)
+	pick_area.add_child(shape_node)
+	add_child(pick_area)
+
+# 悬停视觉反馈：轻微提亮/放大整座模型，纯视觉不改数值。
+func set_hovered(value: bool) -> void:
+	if hovered == value:
+		return
+	hovered = value
+	if model == null:
+		return
+	var target := 1.0 + float(level - 1) * 0.07
+	if value:
+		target += 0.06
+	model.scale = Vector3.ONE * target
+
 func _process(delta: float) -> void:
 	_spin += delta
 	cooldown -= delta
-	var target := _find_target()
+	# 1) 目标保持/释放：只在目标失效时才放弃，绝不因为"别处有更优目标"而换人
+	_validate_target()
+	# 2) 索敌：仅在没有当前目标时进行一次选择
+	if current_target == null:
+		var acquired := _acquire_target()
+		if acquired != null:
+			current_target = acquired
+			target_switches += 1
+			_stall_time = 0.0
+	var engaged := current_target != null
 	if tower_type == "tesla":
-		# 能量环转速与"是否有目标"挂钩：待机慢转，交战快转，
-		# 让能量环成为真实攻击状态的指示，而非无目标的常速空转假象
-		var combat_speed := 4.2 if target != null else 0.7
+		# 能量环转速与"是否已锁定目标"挂钩：待机慢转，交战快转
+		var combat_speed := 4.2 if engaged else 0.7
 		var ring: Node3D = model.get_node_or_null("SpinRing")
 		if ring:
 			ring.rotation.y += delta * combat_speed
 		var core: MeshInstance3D = model.get_node_or_null("EnergyCore") as MeshInstance3D
 		if core:
-			core.rotation.y -= delta * (2.0 if target != null else 0.35)
-	if target == null:
+			core.rotation.y -= delta * (2.0 if engaged else 0.35)
+	if current_target == null:
+		last_aim_error = 0.0
 		return
-	if head:
-		var yaw := _yaw_to(target.global_position)
-		head.rotation.y = lerp_angle(head.rotation.y, yaw, clampf(delta * 9.0, 0.0, 1.0))
-	if cooldown <= 0.0:
-		_fire(target)
-		cooldown = interval / float(DetourConfig.UPGRADE_RATE_MULT[level - 1])
+	# 3) 瞄准与开火解耦：先把炮口转向锁定目标（电磁塔全方位，无需转向）
+	var err := 0.0
+	if tower_type != "tesla" and head != null:
+		err = _aim_step(delta)
+	last_aim_error = err
+	# 4) 冷却未就绪则继续待发（不因换目标而丢失已准备好的机会）
+	if cooldown > 0.0:
+		return
+	if err <= aim_tolerance:
+		_do_fire(current_target)
+		return
+	# 5) 安全网：锁定目标却持续无法进入容差（理论上 move_toward 必收敛）
+	#    兜底强制开火，杜绝"无限摇头但不出弹"
+	_stall_time += delta
+	if _stall_time >= stall_limit:
+		stall_fires += 1
+		_do_fire(current_target)
+
+# 朝锁定目标转动炮口，返回转动后的角度误差（rad）。
+# 用带下限的角速度做确定性收敛，避免 lerp 在频繁改目标时永远追不上。
+func _aim_step(delta: float) -> float:
+	var want := _yaw_to(current_target.global_position)
+	var diff := angle_difference(head.rotation.y, want)
+	var speed := maxf(aim_speed_min, absf(diff) * 12.0)
+	var step := speed * delta
+	if absf(diff) <= step:
+		head.rotation.y = want
+	else:
+		head.rotation.y += signf(diff) * step
+	return absf(angle_difference(head.rotation.y, want))
+
+# 释放锁定目标（仅在这些情况下发生）
+func _release_target() -> void:
+	current_target = null
+	_stall_time = 0.0
+
+# 目标保持条件：有效实例 + 存活 + 仍在射程 + 满足本塔攻击条件（机枪需视线）
+func _validate_target() -> void:
+	if current_target == null:
+		return
+	if not is_instance_valid(current_target):
+		_release_target()
+		return
+	if current_target.hp <= 0.0:
+		_release_target()
+		return
+	if not _in_range(current_target):
+		_release_target()
+		return
+	if not _can_attack(current_target):
+		_release_target()
+
+# 本塔能否攻击该目标（与射程无关的附加条件）
+func _can_attack(e: DetourEnemy) -> bool:
+	# 重炮曲射、电磁场控无视视线；只有机枪直射需要视线
+	if tower_type != "minigun":
+		return true
+	if slot_index < 0 or main_ref == null:
+		return true
+	var grid = main_ref.path_manager.grid
+	if grid == null:
+		return true
+	return PathManager.has_line_of_sight(grid, DetourConfig.BUILD_CELLS[slot_index], e.global_position)
+
+# 成功开火：计数 + 只有这里才重置冷却
+func _do_fire(target: DetourEnemy) -> void:
+	_fire(target)
+	shots_fired += 1
+	cooldown = interval / float(DetourConfig.UPGRADE_RATE_MULT[clampi(level - 1, 0, 2)])
+	_stall_time = 0.0
+
+# 兼容入口：只做校验并返回当前锁定目标，不再产生"每帧重选"的副作用。
+func _find_target() -> DetourEnemy:
+	_validate_target()
+	return current_target
 
 # 开火瞬间让能量核心脉冲放大并短暂增亮，给玩家明确的"这一帧真的开火了"反馈。
 # 用独立 Tween 只作用于 core 的 scale，不与 _process 里持续赋值的 rotation.y 冲突。
@@ -104,13 +255,23 @@ func _in_range(e: DetourEnemy) -> bool:
 	var dz := e.global_position.z - global_position.z
 	return dx * dx + dz * dz <= range * range
 
-func _find_target() -> DetourEnemy:
+# 索敌：只在没有当前目标时调用。优先级＝进度最靠近核心者。
+# V0.5.2 修复：progress 现由敌人按【自己那条路线】的几何归一化计算，
+# 三条不同长度的分支之间才真正可比（旧版用主路线几何解释别路下标，
+# 实测会把南线 idx8 的 0.31 报成 0.50，导致锁定顺序抖动）。
+func _acquire_target() -> DetourEnemy:
+	if main_ref == null:
+		return null
 	var best: DetourEnemy = null
 	var best_progress := -1.0
 	for e in main_ref.enemies:
 		if not is_instance_valid(e) or e.hp <= 0.0:
 			continue
-		if _in_range(e) and e.progress > best_progress:
+		if not _in_range(e):
+			continue
+		if not _can_attack(e):
+			continue
+		if e.progress > best_progress:
 			best = e
 			best_progress = e.progress
 	return best
@@ -164,7 +325,8 @@ func upgrade() -> bool:
 	var cost := upgrade_cost()
 	level += 1
 	invested += cost
-	model.scale = Vector3.ONE * (1.0 + float(level - 1) * 0.07)
+	# 升级放大与悬停放大叠加，避免二者互相覆盖（V0.4.5）
+	model.scale = Vector3.ONE * (1.0 + float(level - 1) * 0.07 + (0.06 if hovered else 0.0))
 	if level == 3:
 		var badge := MeshInstance3D.new()
 		var bm := BoxMesh.new()

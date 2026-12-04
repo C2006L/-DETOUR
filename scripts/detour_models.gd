@@ -584,4 +584,29 @@ static func build_rubble() -> Node3D:
 	gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ring := VF.pcyl(mark, "Ring", 0.44, 0.025, Vector3(0, 0.035, 0), "hazard", Color.WHITE, 0.35, 12)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# V0.5.2 可拆描边：贴地橙色方框（俯视视角一眼可辨）+ 四角短立柱。
+	# 普通固定障碍（桶/箱/管道/岩石）没有这套描边，二者不会混淆。
+	# 单独成节点便于 hover 时整体轻微放大（只改缩放，不动共享材质）。
+	var frame := Node3D.new()
+	frame.name = "Frame"
+	root.add_child(frame)
+	var t := 0.10
+	var e := 2.2
+	var half := 0.47
+	var ky := 0.14   # 抬到路面之上（ROAD_Y=0.08），否则被路面遮住看不见
+	# 贴地方框：4 条扁平亮黄条，正好压在格子边界内侧
+	for sz in [-1.0, 1.0]:
+		var gx := VF.pbox(frame, "GroundX", Vector3(half * 2.0 + t, 0.05, t),
+			Vector3(0, ky, sz * half), "plain", YELLOW, e)
+		gx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for sx in [-1.0, 1.0]:
+		var gz := VF.pbox(frame, "GroundZ", Vector3(t, 0.05, half * 2.0 + t),
+			Vector3(sx * half, ky, 0), "plain", YELLOW, e)
+		gz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# 四角短立柱：给出体积感，不至于像贴图
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var post := VF.pbox(frame, "Post", Vector3(t, 0.62, t),
+				Vector3(sx * half, ky + 0.31, sz * half), "plain", YELLOW, e * 0.75)
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root

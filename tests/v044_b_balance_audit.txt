@@ -1,0 +1,250 @@
+AUDIT RUN=B0_REPRO len=23 after_terrain_gold=340 walls=0
+AUDIT ACT run=B0_REPRO w=1 BUILD minigun slot=3 cost=100 gold=240
+AUDIT ACT run=B0_REPRO w=1 BUILD minigun slot=9 cost=100 gold=140
+AUDIT WAVE run=B0_REPRO w=1 gold=140->230(+90) hp=10->6 kills+=4 leak+=4 towers=2 frames=142
+AUDIT ACT run=B0_REPRO w=2 BUILD cannon slot=6 cost=150 gold=80
+AUDIT WAVE run=B0_REPRO w=2 gold=80->235(+155) hp=6->3 kills+=8 leak+=2 towers=3 frames=205
+AUDIT ACT run=B0_REPRO w=3 UPGRADE slot=3 cost=90 gold=145
+AUDIT ACT run=B0_REPRO w=3 UPGRADE slot=9 cost=90 gold=55
+AUDIT WAVE run=B0_REPRO w=3 gold=55->205(+150) hp=3->0 kills+=12 leak+=2 towers=3 frames=238
+AUDIT FINAL run=B0_REPRO result=LOSE wave=3 hp=0 kills=24 leaked=8 gold=205 towers=3
+AUDIT RUN=B1_CANNON_OPEN len=23 after_terrain_gold=340 walls=0
+AUDIT ACT run=B1_CANNON_OPEN w=1 BUILD cannon slot=8 cost=150 gold=190
+AUDIT ACT run=B1_CANNON_OPEN w=1 BUILD cannon slot=7 cost=150 gold=40
+AUDIT WAVE run=B1_CANNON_OPEN w=1 gold=40->170(+130) hp=10->10 kills+=8 leak+=0 towers=2 frames=113
+AUDIT ACT run=B1_CANNON_OPEN w=2 BUILD cannon slot=3 cost=150 gold=20
+AUDIT WAVE run=B1_CANNON_OPEN w=2 gold=20->210(+190) hp=10->10 kills+=10 leak+=0 towers=3 frames=153
+AUDIT ACT run=B1_CANNON_OPEN w=3 UPGRADE slot=7 cost=90 gold=120
+AUDIT ACT run=B1_CANNON_OPEN w=3 UPGRADE slot=3 cost=90 gold=30
+AUDIT WAVE run=B1_CANNON_OPEN w=3 gold=30->300(+270) hp=10->10 kills+=14 leak+=0 towers=3 frames=182
+AUDIT ACT run=B1_CANNON_OPEN w=4 FILL cannon slot=0 cost=150 gold=150
+AUDIT ACT run=B1_CANNON_OPEN w=4 FILL cannon slot=9 cost=150 gold=0
+AUDIT WAVE run=B1_CANNON_OPEN w=4 gold=0->220(+220) hp=10->10 kills+=18 leak+=0 towers=5 frames=101
+AUDIT ACT run=B1_CANNON_OPEN w=5 FILL cannon slot=6 cost=150 gold=70
+AUDIT WAVE run=B1_CANNON_OPEN w=5 gold=70->358(+288) hp=10->10 kills+=14 leak+=0 towers=6 frames=169
+AUDIT ACT run=B1_CANNON_OPEN w=6 FILL cannon slot=1 cost=150 gold=208
+AUDIT ACT run=B1_CANNON_OPEN w=6 FILL cannon slot=2 cost=150 gold=58
+AUDIT WAVE run=B1_CANNON_OPEN w=6 gold=58->438(+380) hp=10->10 kills+=16 leak+=0 towers=8 frames=239
+AUDIT ACT run=B1_CANNON_OPEN w=7 FILL cannon slot=4 cost=150 gold=288
+AUDIT ACT run=B1_CANNON_OPEN w=7 FILL cannon slot=5 cost=150 gold=138
+AUDIT WAVE run=B1_CANNON_OPEN w=7 gold=138->600(+462) hp=10->10 kills+=22 leak+=0 towers=10 frames=210
+AUDIT ACT run=B1_CANNON_OPEN w=8 UP slot=8 cost=90 gold=510
+AUDIT ACT run=B1_CANNON_OPEN w=8 UP slot=7 cost=150 gold=360
+AUDIT ACT run=B1_CANNON_OPEN w=8 UP slot=3 cost=150 gold=210
+AUDIT ACT run=B1_CANNON_OPEN w=8 UP slot=0 cost=90 gold=120
+AUDIT WAVE run=B1_CANNON_OPEN w=8 gold=120->664(+544) hp=10->10 kills+=19 leak+=0 towers=10 frames=275
+AUDIT ACT run=B1_CANNON_OPEN w=9 UP slot=8 cost=150 gold=514
+AUDIT ACT run=B1_CANNON_OPEN w=9 UP slot=0 cost=150 gold=364
+AUDIT ACT run=B1_CANNON_OPEN w=9 UP slot=9 cost=90 gold=274
+AUDIT ACT run=B1_CANNON_OPEN w=9 UP slot=6 cost=90 gold=184
+AUDIT ACT run=B1_CANNON_OPEN w=9 UP slot=1 cost=90 gold=94
+AUDIT WAVE run=B1_CANNON_OPEN w=9 gold=94->724(+630) hp=10->10 kills+=26 leak+=0 towers=10 frames=240
+AUDIT ACT run=B1_CANNON_OPEN w=10 UP slot=9 cost=150 gold=574
+AUDIT ACT run=B1_CANNON_OPEN w=10 UP slot=6 cost=150 gold=424
+AUDIT ACT run=B1_CANNON_OPEN w=10 UP slot=1 cost=150 gold=274
+AUDIT ACT run=B1_CANNON_OPEN w=10 UP slot=2 cost=90 gold=184
+AUDIT ACT run=B1_CANNON_OPEN w=10 UP slot=4 cost=90 gold=94
+AUDIT WAVE run=B1_CANNON_OPEN w=10 gold=94->570(+476) hp=10->10 kills+=22 leak+=0 towers=10 frames=171
+AUDIT ACT run=B1_CANNON_OPEN w=11 UP slot=2 cost=150 gold=420
+AUDIT ACT run=B1_CANNON_OPEN w=11 UP slot=4 cost=150 gold=270
+AUDIT ACT run=B1_CANNON_OPEN w=11 UP slot=5 cost=90 gold=180
+AUDIT WAVE run=B1_CANNON_OPEN w=11 gold=180->830(+650) hp=10->10 kills+=9 leak+=0 towers=10 frames=262
+AUDIT ACT run=B1_CANNON_OPEN w=12 UP slot=5 cost=150 gold=680
+AUDIT WAVE run=B1_CANNON_OPEN w=12 gold=680->1548(+868) hp=10->10 kills+=26 leak+=0 towers=10 frames=332
+AUDIT WAVE run=B1_CANNON_OPEN w=13 gold=1548->2114(+566) hp=10->10 kills+=28 leak+=0 towers=10 frames=201
+AUDIT WAVE run=B1_CANNON_OPEN w=14 gold=2114->2774(+660) hp=10->10 kills+=24 leak+=0 towers=10 frames=213
+AUDIT WAVE run=B1_CANNON_OPEN w=15 gold=2774->3560(+786) hp=10->10 kills+=25 leak+=0 towers=10 frames=277
+AUDIT WAVE run=B1_CANNON_OPEN w=16 gold=3560->4440(+880) hp=10->10 kills+=32 leak+=0 towers=10 frames=397
+AUDIT FINAL run=B1_CANNON_OPEN result=WIN wave=16 hp=10 kills=313 leaked=0 gold=4440 towers=10
+AUDIT RUN=B2_MINIGUN_OPEN len=23 after_terrain_gold=340 walls=0
+AUDIT ACT run=B2_MINIGUN_OPEN w=1 BUILD minigun slot=8 cost=100 gold=240
+AUDIT ACT run=B2_MINIGUN_OPEN w=1 BUILD minigun slot=7 cost=100 gold=140
+AUDIT ACT run=B2_MINIGUN_OPEN w=1 BUILD minigun slot=3 cost=100 gold=40
+AUDIT WAVE run=B2_MINIGUN_OPEN w=1 gold=40->170(+130) hp=10->10 kills+=8 leak+=0 towers=3 frames=103
+AUDIT ACT run=B2_MINIGUN_OPEN w=2 UPGRADE slot=8 cost=90 gold=80
+AUDIT WAVE run=B2_MINIGUN_OPEN w=2 gold=80->270(+190) hp=10->10 kills+=10 leak+=0 towers=3 frames=157
+AUDIT ACT run=B2_MINIGUN_OPEN w=3 UPGRADE slot=3 cost=90 gold=180
+AUDIT ACT run=B2_MINIGUN_OPEN w=3 BUILD minigun slot=0 cost=100 gold=80
+AUDIT WAVE run=B2_MINIGUN_OPEN w=3 gold=80->350(+270) hp=10->10 kills+=14 leak+=0 towers=4 frames=179
+AUDIT ACT run=B2_MINIGUN_OPEN w=4 FILL minigun slot=9 cost=100 gold=250
+AUDIT ACT run=B2_MINIGUN_OPEN w=4 FILL minigun slot=6 cost=100 gold=150
+AUDIT ACT run=B2_MINIGUN_OPEN w=4 FILL minigun slot=1 cost=100 gold=50
+AUDIT WAVE run=B2_MINIGUN_OPEN w=4 gold=50->270(+220) hp=10->10 kills+=18 leak+=0 towers=7 frames=99
+AUDIT ACT run=B2_MINIGUN_OPEN w=5 FILL minigun slot=2 cost=100 gold=170
+AUDIT ACT run=B2_MINIGUN_OPEN w=5 FILL minigun slot=4 cost=100 gold=70
+AUDIT WAVE run=B2_MINIGUN_OPEN w=5 gold=70->358(+288) hp=10->10 kills+=14 leak+=0 towers=9 frames=145
+AUDIT ACT run=B2_MINIGUN_OPEN w=6 FILL minigun slot=5 cost=100 gold=258
+AUDIT ACT run=B2_MINIGUN_OPEN w=6 UP slot=8 cost=150 gold=108
+AUDIT WAVE run=B2_MINIGUN_OPEN w=6 gold=108->448(+340) hp=10->8 kills+=15 leak+=1 towers=10 frames=269
+AUDIT ACT run=B2_MINIGUN_OPEN w=7 UP slot=7 cost=90 gold=358
+AUDIT ACT run=B2_MINIGUN_OPEN w=7 UP slot=3 cost=150 gold=208
+AUDIT ACT run=B2_MINIGUN_OPEN w=7 UP slot=0 cost=90 gold=118
+AUDIT WAVE run=B2_MINIGUN_OPEN w=7 gold=118->580(+462) hp=8->8 kills+=22 leak+=0 towers=10 frames=217
+AUDIT ACT run=B2_MINIGUN_OPEN w=8 UP slot=7 cost=150 gold=430
+AUDIT ACT run=B2_MINIGUN_OPEN w=8 UP slot=0 cost=150 gold=280
+AUDIT ACT run=B2_MINIGUN_OPEN w=8 UP slot=9 cost=90 gold=190
+AUDIT ACT run=B2_MINIGUN_OPEN w=8 UP slot=6 cost=90 gold=100
+AUDIT WAVE run=B2_MINIGUN_OPEN w=8 gold=100->644(+544) hp=8->8 kills+=19 leak+=0 towers=10 frames=345
+AUDIT ACT run=B2_MINIGUN_OPEN w=9 UP slot=9 cost=150 gold=494
+AUDIT ACT run=B2_MINIGUN_OPEN w=9 UP slot=6 cost=150 gold=344
+AUDIT ACT run=B2_MINIGUN_OPEN w=9 UP slot=1 cost=90 gold=254
+AUDIT ACT run=B2_MINIGUN_OPEN w=9 UP slot=2 cost=90 gold=164
+AUDIT ACT run=B2_MINIGUN_OPEN w=9 UP slot=4 cost=90 gold=74
+AUDIT WAVE run=B2_MINIGUN_OPEN w=9 gold=74->704(+630) hp=8->8 kills+=26 leak+=0 towers=10 frames=249
+AUDIT ACT run=B2_MINIGUN_OPEN w=10 UP slot=1 cost=150 gold=554
+AUDIT ACT run=B2_MINIGUN_OPEN w=10 UP slot=2 cost=150 gold=404
+AUDIT ACT run=B2_MINIGUN_OPEN w=10 UP slot=4 cost=150 gold=254
+AUDIT ACT run=B2_MINIGUN_OPEN w=10 UP slot=5 cost=90 gold=164
+AUDIT WAVE run=B2_MINIGUN_OPEN w=10 gold=164->640(+476) hp=8->8 kills+=22 leak+=0 towers=10 frames=225
+AUDIT ACT run=B2_MINIGUN_OPEN w=11 UP slot=5 cost=150 gold=490
+AUDIT WAVE run=B2_MINIGUN_OPEN w=11 gold=490->1140(+650) hp=8->8 kills+=9 leak+=0 towers=10 frames=378
+AUDIT WAVE run=B2_MINIGUN_OPEN w=12 gold=1140->1828(+688) hp=8->3 kills+=25 leak+=1 towers=10 frames=470
+AUDIT WAVE run=B2_MINIGUN_OPEN w=13 gold=1828->2394(+566) hp=3->3 kills+=28 leak+=0 towers=10 frames=199
+AUDIT WAVE run=B2_MINIGUN_OPEN w=14 gold=2394->3054(+660) hp=3->3 kills+=24 leak+=0 towers=10 frames=286
+AUDIT WAVE run=B2_MINIGUN_OPEN w=15 gold=3054->3840(+786) hp=3->3 kills+=25 leak+=0 towers=10 frames=399
+AUDIT WAVE run=B2_MINIGUN_OPEN w=16 gold=3840->4540(+700) hp=3->0 kills+=31 leak+=1 towers=10 frames=529
+AUDIT FINAL run=B2_MINIGUN_OPEN result=LOSE wave=16 hp=0 kills=310 leaked=3 gold=4540 towers=10
+AUDIT RUN=B3_TESLA_OPEN len=23 after_terrain_gold=340 walls=0
+AUDIT ACT run=B3_TESLA_OPEN w=1 BUILD tesla slot=8 cost=120 gold=220
+AUDIT ACT run=B3_TESLA_OPEN w=1 BUILD minigun slot=7 cost=100 gold=120
+AUDIT WAVE run=B3_TESLA_OPEN w=1 gold=120->250(+130) hp=10->10 kills+=8 leak+=0 towers=2 frames=141
+AUDIT ACT run=B3_TESLA_OPEN w=2 BUILD tesla slot=3 cost=120 gold=130
+AUDIT ACT run=B3_TESLA_OPEN w=2 UPGRADE slot=7 cost=90 gold=40
+AUDIT WAVE run=B3_TESLA_OPEN w=2 gold=40->230(+190) hp=10->10 kills+=10 leak+=0 towers=3 frames=197
+AUDIT ACT run=B3_TESLA_OPEN w=3 UPGRADE slot=8 cost=90 gold=140
+AUDIT ACT run=B3_TESLA_OPEN w=3 BUILD minigun slot=0 cost=100 gold=40
+AUDIT WAVE run=B3_TESLA_OPEN w=3 gold=40->310(+270) hp=10->10 kills+=14 leak+=0 towers=4 frames=215
+AUDIT ACT run=B3_TESLA_OPEN w=4 FILL minigun slot=9 cost=100 gold=210
+AUDIT ACT run=B3_TESLA_OPEN w=4 FILL minigun slot=6 cost=100 gold=110
+AUDIT ACT run=B3_TESLA_OPEN w=4 FILL minigun slot=1 cost=100 gold=10
+AUDIT WAVE run=B3_TESLA_OPEN w=4 gold=10->230(+220) hp=10->10 kills+=18 leak+=0 towers=7 frames=107
+AUDIT ACT run=B3_TESLA_OPEN w=5 FILL minigun slot=2 cost=100 gold=130
+AUDIT ACT run=B3_TESLA_OPEN w=5 FILL minigun slot=4 cost=100 gold=30
+AUDIT WAVE run=B3_TESLA_OPEN w=5 gold=30->318(+288) hp=10->10 kills+=14 leak+=0 towers=9 frames=223
+AUDIT ACT run=B3_TESLA_OPEN w=6 FILL minigun slot=5 cost=100 gold=218
+AUDIT ACT run=B3_TESLA_OPEN w=6 UP slot=8 cost=150 gold=68
+AUDIT WAVE run=B3_TESLA_OPEN w=6 gold=68->408(+340) hp=10->8 kills+=15 leak+=1 towers=10 frames=342
+AUDIT ACT run=B3_TESLA_OPEN w=7 UP slot=7 cost=150 gold=258
+AUDIT ACT run=B3_TESLA_OPEN w=7 UP slot=3 cost=90 gold=168
+AUDIT ACT run=B3_TESLA_OPEN w=7 UP slot=0 cost=90 gold=78
+AUDIT WAVE run=B3_TESLA_OPEN w=7 gold=78->540(+462) hp=8->8 kills+=22 leak+=0 towers=10 frames=260
+AUDIT ACT run=B3_TESLA_OPEN w=8 UP slot=3 cost=150 gold=390
+AUDIT ACT run=B3_TESLA_OPEN w=8 UP slot=0 cost=150 gold=240
+AUDIT ACT run=B3_TESLA_OPEN w=8 UP slot=9 cost=90 gold=150
+AUDIT ACT run=B3_TESLA_OPEN w=8 UP slot=6 cost=90 gold=60
+AUDIT WAVE run=B3_TESLA_OPEN w=8 gold=60->604(+544) hp=8->8 kills+=19 leak+=0 towers=10 frames=490
+AUDIT ACT run=B3_TESLA_OPEN w=9 UP slot=9 cost=150 gold=454
+AUDIT ACT run=B3_TESLA_OPEN w=9 UP slot=6 cost=150 gold=304
+AUDIT ACT run=B3_TESLA_OPEN w=9 UP slot=1 cost=90 gold=214
+AUDIT ACT run=B3_TESLA_OPEN w=9 UP slot=2 cost=90 gold=124
+AUDIT WAVE run=B3_TESLA_OPEN w=9 gold=124->754(+630) hp=8->8 kills+=26 leak+=0 towers=10 frames=291
+AUDIT ACT run=B3_TESLA_OPEN w=10 UP slot=1 cost=150 gold=604
+AUDIT ACT run=B3_TESLA_OPEN w=10 UP slot=2 cost=150 gold=454
+AUDIT ACT run=B3_TESLA_OPEN w=10 UP slot=4 cost=90 gold=364
+AUDIT ACT run=B3_TESLA_OPEN w=10 UP slot=5 cost=90 gold=274
+AUDIT WAVE run=B3_TESLA_OPEN w=10 gold=274->750(+476) hp=8->8 kills+=22 leak+=0 towers=10 frames=274
+AUDIT ACT run=B3_TESLA_OPEN w=11 UP slot=4 cost=150 gold=600
+AUDIT ACT run=B3_TESLA_OPEN w=11 UP slot=5 cost=150 gold=450
+AUDIT WAVE run=B3_TESLA_OPEN w=11 gold=450->1100(+650) hp=8->8 kills+=9 leak+=0 towers=10 frames=489
+AUDIT WAVE run=B3_TESLA_OPEN w=12 gold=1100->1788(+688) hp=8->3 kills+=25 leak+=1 towers=10 frames=586
+AUDIT WAVE run=B3_TESLA_OPEN w=13 gold=1788->2354(+566) hp=3->3 kills+=28 leak+=0 towers=10 frames=211
+AUDIT WAVE run=B3_TESLA_OPEN w=14 gold=2354->3014(+660) hp=3->3 kills+=24 leak+=0 towers=10 frames=335
+AUDIT WAVE run=B3_TESLA_OPEN w=15 gold=3014->3800(+786) hp=3->3 kills+=25 leak+=0 towers=10 frames=530
+AUDIT WAVE run=B3_TESLA_OPEN w=16 gold=3800->4500(+700) hp=3->0 kills+=31 leak+=1 towers=10 frames=645
+AUDIT FINAL run=B3_TESLA_OPEN result=LOSE wave=16 hp=0 kills=310 leaked=3 gold=4500 towers=10
+AUDIT RUN=B4_MIX_OPEN len=23 after_terrain_gold=340 walls=0
+AUDIT ACT run=B4_MIX_OPEN w=1 BUILD cannon slot=8 cost=150 gold=190
+AUDIT ACT run=B4_MIX_OPEN w=1 BUILD minigun slot=7 cost=100 gold=90
+AUDIT WAVE run=B4_MIX_OPEN w=1 gold=90->220(+130) hp=10->10 kills+=8 leak+=0 towers=2 frames=113
+AUDIT ACT run=B4_MIX_OPEN w=2 BUILD minigun slot=3 cost=100 gold=120
+AUDIT ACT run=B4_MIX_OPEN w=2 UPGRADE slot=8 cost=90 gold=30
+AUDIT WAVE run=B4_MIX_OPEN w=2 gold=30->220(+190) hp=10->10 kills+=10 leak+=0 towers=3 frames=145
+AUDIT ACT run=B4_MIX_OPEN w=3 UPGRADE slot=7 cost=90 gold=130
+AUDIT ACT run=B4_MIX_OPEN w=3 UPGRADE slot=3 cost=90 gold=40
+AUDIT WAVE run=B4_MIX_OPEN w=3 gold=40->310(+270) hp=10->10 kills+=14 leak+=0 towers=3 frames=175
+AUDIT ACT run=B4_MIX_OPEN w=4 FILL tesla slot=0 cost=120 gold=190
+AUDIT ACT run=B4_MIX_OPEN w=4 FILL minigun slot=9 cost=100 gold=90
+AUDIT WAVE run=B4_MIX_OPEN w=4 gold=90->310(+220) hp=10->10 kills+=18 leak+=0 towers=5 frames=126
+AUDIT ACT run=B4_MIX_OPEN w=5 FILL minigun slot=6 cost=100 gold=210
+AUDIT ACT run=B4_MIX_OPEN w=5 FILL minigun slot=1 cost=100 gold=110
+AUDIT ACT run=B4_MIX_OPEN w=5 FILL minigun slot=2 cost=100 gold=10
+AUDIT WAVE run=B4_MIX_OPEN w=5 gold=10->298(+288) hp=10->10 kills+=14 leak+=0 towers=8 frames=176
+AUDIT ACT run=B4_MIX_OPEN w=6 FILL minigun slot=4 cost=100 gold=198
+AUDIT ACT run=B4_MIX_OPEN w=6 FILL minigun slot=5 cost=100 gold=98
+AUDIT WAVE run=B4_MIX_OPEN w=6 gold=98->438(+340) hp=10->8 kills+=15 leak+=1 towers=10 frames=290
+AUDIT ACT run=B4_MIX_OPEN w=7 UP slot=8 cost=150 gold=288
+AUDIT ACT run=B4_MIX_OPEN w=7 UP slot=7 cost=150 gold=138
+AUDIT WAVE run=B4_MIX_OPEN w=7 gold=138->600(+462) hp=8->8 kills+=22 leak+=0 towers=10 frames=248
+AUDIT ACT run=B4_MIX_OPEN w=8 UP slot=3 cost=150 gold=450
+AUDIT ACT run=B4_MIX_OPEN w=8 UP slot=0 cost=90 gold=360
+AUDIT ACT run=B4_MIX_OPEN w=8 UP slot=9 cost=90 gold=270
+AUDIT ACT run=B4_MIX_OPEN w=8 UP slot=6 cost=90 gold=180
+AUDIT ACT run=B4_MIX_OPEN w=8 UP slot=1 cost=90 gold=90
+AUDIT WAVE run=B4_MIX_OPEN w=8 gold=90->634(+544) hp=8->8 kills+=19 leak+=0 towers=10 frames=359
+AUDIT ACT run=B4_MIX_OPEN w=9 UP slot=0 cost=150 gold=484
+AUDIT ACT run=B4_MIX_OPEN w=9 UP slot=9 cost=150 gold=334
+AUDIT ACT run=B4_MIX_OPEN w=9 UP slot=6 cost=150 gold=184
+AUDIT ACT run=B4_MIX_OPEN w=9 UP slot=2 cost=90 gold=94
+AUDIT WAVE run=B4_MIX_OPEN w=9 gold=94->724(+630) hp=8->8 kills+=26 leak+=0 towers=10 frames=252
+AUDIT ACT run=B4_MIX_OPEN w=10 UP slot=1 cost=150 gold=574
+AUDIT ACT run=B4_MIX_OPEN w=10 UP slot=2 cost=150 gold=424
+AUDIT ACT run=B4_MIX_OPEN w=10 UP slot=4 cost=90 gold=334
+AUDIT ACT run=B4_MIX_OPEN w=10 UP slot=5 cost=90 gold=244
+AUDIT WAVE run=B4_MIX_OPEN w=10 gold=244->720(+476) hp=8->8 kills+=22 leak+=0 towers=10 frames=253
+AUDIT ACT run=B4_MIX_OPEN w=11 UP slot=4 cost=150 gold=570
+AUDIT ACT run=B4_MIX_OPEN w=11 UP slot=5 cost=150 gold=420
+AUDIT WAVE run=B4_MIX_OPEN w=11 gold=420->1070(+650) hp=8->8 kills+=9 leak+=0 towers=10 frames=387
+AUDIT WAVE run=B4_MIX_OPEN w=12 gold=1070->1758(+688) hp=8->3 kills+=25 leak+=1 towers=10 frames=502
+AUDIT WAVE run=B4_MIX_OPEN w=13 gold=1758->2324(+566) hp=3->3 kills+=28 leak+=0 towers=10 frames=205
+AUDIT WAVE run=B4_MIX_OPEN w=14 gold=2324->2984(+660) hp=3->3 kills+=24 leak+=0 towers=10 frames=297
+AUDIT WAVE run=B4_MIX_OPEN w=15 gold=2984->3770(+786) hp=3->3 kills+=25 leak+=0 towers=10 frames=413
+AUDIT WAVE run=B4_MIX_OPEN w=16 gold=3770->4470(+700) hp=3->0 kills+=31 leak+=1 towers=10 frames=561
+AUDIT FINAL run=B4_MIX_OPEN result=LOSE wave=16 hp=0 kills=310 leaked=3 gold=4470 towers=10
+AUDIT RUN=B5_WALL_REROUTE len=31 after_terrain_gold=310 walls=1
+AUDIT ACT run=B5_WALL_REROUTE w=1 BUILD cannon slot=8 cost=150 gold=160
+AUDIT ACT run=B5_WALL_REROUTE w=1 BUILD cannon slot=7 cost=150 gold=10
+AUDIT WAVE run=B5_WALL_REROUTE w=1 gold=10->140(+130) hp=10->10 kills+=8 leak+=0 towers=2 frames=147
+AUDIT ACT run=B5_WALL_REROUTE w=2 UPGRADE slot=8 cost=90 gold=50
+AUDIT WAVE run=B5_WALL_REROUTE w=2 gold=50->240(+190) hp=10->10 kills+=10 leak+=0 towers=2 frames=216
+AUDIT ACT run=B5_WALL_REROUTE w=3 UPGRADE slot=7 cost=90 gold=150
+AUDIT WAVE run=B5_WALL_REROUTE w=3 gold=150->420(+270) hp=10->10 kills+=14 leak+=0 towers=2 frames=260
+AUDIT ACT run=B5_WALL_REROUTE w=4 FILL cannon slot=3 cost=150 gold=270
+AUDIT ACT run=B5_WALL_REROUTE w=4 FILL cannon slot=0 cost=150 gold=120
+AUDIT WAVE run=B5_WALL_REROUTE w=4 gold=120->340(+220) hp=10->10 kills+=18 leak+=0 towers=4 frames=133
+AUDIT ACT run=B5_WALL_REROUTE w=5 FILL cannon slot=9 cost=150 gold=190
+AUDIT ACT run=B5_WALL_REROUTE w=5 FILL cannon slot=6 cost=150 gold=40
+AUDIT WAVE run=B5_WALL_REROUTE w=5 gold=40->328(+288) hp=10->10 kills+=14 leak+=0 towers=6 frames=233
+AUDIT ACT run=B5_WALL_REROUTE w=6 FILL cannon slot=1 cost=150 gold=178
+AUDIT ACT run=B5_WALL_REROUTE w=6 FILL cannon slot=2 cost=150 gold=28
+AUDIT WAVE run=B5_WALL_REROUTE w=6 gold=28->408(+380) hp=10->10 kills+=16 leak+=0 towers=8 frames=264
+AUDIT ACT run=B5_WALL_REROUTE w=7 FILL cannon slot=4 cost=150 gold=258
+AUDIT ACT run=B5_WALL_REROUTE w=7 FILL cannon slot=5 cost=150 gold=108
+AUDIT WAVE run=B5_WALL_REROUTE w=7 gold=108->570(+462) hp=10->10 kills+=22 leak+=0 towers=10 frames=253
+AUDIT ACT run=B5_WALL_REROUTE w=8 UP slot=8 cost=150 gold=420
+AUDIT ACT run=B5_WALL_REROUTE w=8 UP slot=7 cost=150 gold=270
+AUDIT ACT run=B5_WALL_REROUTE w=8 UP slot=3 cost=90 gold=180
+AUDIT ACT run=B5_WALL_REROUTE w=8 UP slot=0 cost=90 gold=90
+AUDIT WAVE run=B5_WALL_REROUTE w=8 gold=90->634(+544) hp=10->10 kills+=19 leak+=0 towers=10 frames=356
+AUDIT ACT run=B5_WALL_REROUTE w=9 UP slot=3 cost=150 gold=484
+AUDIT ACT run=B5_WALL_REROUTE w=9 UP slot=0 cost=150 gold=334
+AUDIT ACT run=B5_WALL_REROUTE w=9 UP slot=9 cost=90 gold=244
+AUDIT ACT run=B5_WALL_REROUTE w=9 UP slot=6 cost=90 gold=154
+AUDIT ACT run=B5_WALL_REROUTE w=9 UP slot=1 cost=90 gold=64
+AUDIT WAVE run=B5_WALL_REROUTE w=9 gold=64->694(+630) hp=10->10 kills+=26 leak+=0 towers=10 frames=225
+AUDIT ACT run=B5_WALL_REROUTE w=10 UP slot=9 cost=150 gold=544
+AUDIT ACT run=B5_WALL_REROUTE w=10 UP slot=6 cost=150 gold=394
+AUDIT ACT run=B5_WALL_REROUTE w=10 UP slot=1 cost=150 gold=244
+AUDIT ACT run=B5_WALL_REROUTE w=10 UP slot=2 cost=90 gold=154
+AUDIT ACT run=B5_WALL_REROUTE w=10 UP slot=4 cost=90 gold=64
+AUDIT WAVE run=B5_WALL_REROUTE w=10 gold=64->540(+476) hp=10->10 kills+=22 leak+=0 towers=10 frames=156
+AUDIT ACT run=B5_WALL_REROUTE w=11 UP slot=2 cost=150 gold=390
+AUDIT ACT run=B5_WALL_REROUTE w=11 UP slot=4 cost=150 gold=240
+AUDIT ACT run=B5_WALL_REROUTE w=11 UP slot=5 cost=90 gold=150
+AUDIT WAVE run=B5_WALL_REROUTE w=11 gold=150->800(+650) hp=10->10 kills+=9 leak+=0 towers=10 frames=253
+AUDIT ACT run=B5_WALL_REROUTE w=12 UP slot=5 cost=150 gold=650
+AUDIT WAVE run=B5_WALL_REROUTE w=12 gold=650->1518(+868) hp=10->10 kills+=26 leak+=0 towers=10 frames=332
+AUDIT WAVE run=B5_WALL_REROUTE w=13 gold=1518->2084(+566) hp=10->10 kills+=28 leak+=0 towers=10 frames=201
+AUDIT WAVE run=B5_WALL_REROUTE w=14 gold=2084->2744(+660) hp=10->10 kills+=24 leak+=0 towers=10 frames=213
+AUDIT WAVE run=B5_WALL_REROUTE w=15 gold=2744->3530(+786) hp=10->10 kills+=25 leak+=0 towers=10 frames=281
+AUDIT WAVE run=B5_WALL_REROUTE w=16 gold=3530->4410(+880) hp=10->10 kills+=32 leak+=0 towers=10 frames=409
+AUDIT FINAL run=B5_WALL_REROUTE result=WIN wave=16 hp=10 kills=313 leaked=0 gold=4410 towers=10

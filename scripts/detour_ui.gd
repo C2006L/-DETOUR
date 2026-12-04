@@ -12,6 +12,10 @@ signal terrain_mode_requested(mode: String)
 signal terrain_confirm_requested
 signal terrain_cancel_requested
 signal route_toggle_requested
+# V0.5.2a：玩家在 UI 侧进入炮塔建造模式时通知主控。
+# 建墙/拆废墟 → 炮塔 这个方向原本没有通知，导致两个模式可以同时激活；
+# 有了这个信号，主控才能在选中炮塔的瞬间退出地形模式，实现双向互斥。
+signal build_mode_requested(type: String)
 
 const C = preload("res://scripts/detour_config.gd")
 
@@ -126,6 +130,8 @@ var btn_demolish: Button
 var btn_route: Button
 var lbl_wall_count: Label
 var terrain_panel: PanelContainer
+var legend_panel: PanelContainer
+var legend_label: Label
 var _terrain_title: Label
 var _terrain_detail: Label
 var _terrain_state_label: Label
@@ -135,6 +141,15 @@ var _terrain_mode: String = ""
 var _route_visible: bool = true
 var _bottom_bar: PanelContainer = null
 var terrain_enabled: bool = true
+
+# V0.4.5 建造覆盖信息面板：选塔悬停平台时显示真实射程与有效覆盖格数
+var build_info_panel: PanelContainer = null
+var _build_info_title: Label = null
+var _build_info_detail: Label = null
+var _build_info_warning: Label = null
+
+# V0.4.5 地形预览防守窗口警告（路线缩短时提示火力时间减少）
+var _terrain_window_warning: Label = null
 
 # V0.4.2 状态栏：短时操作提示优先于持续悬停提示，二者都优先于普通状态文字
 var _status_override: String = ""
@@ -160,7 +175,47 @@ func _ready() -> void:
 	_build_tower_menu()
 	_build_result_panel()
 	_build_terrain_panel()
+	_build_legend()
+	_build_overlay_panels()
 	hide_menus()
+
+# V0.4.5 覆盖信息面板 + 防守窗口警告。两者都是左上角浮层，避免遮挡地图中央与地形面板。
+func _build_overlay_panels() -> void:
+	build_info_panel = PanelContainer.new()
+	build_info_panel.name = "BuildInfoPanel"
+	build_info_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	build_info_panel.offset_left = 14
+	build_info_panel.offset_right = 322
+	build_info_panel.offset_top = 98
+	build_info_panel.offset_bottom = 196
+	build_info_panel.visible = false
+	build_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	build_info_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.03, 0.05, 0.07, 0.95), CYAN, 2, 4))
+	add_child(build_info_panel)
+	var mb := MarginContainer.new()
+	mb.add_theme_constant_override("margin_left", 10)
+	mb.add_theme_constant_override("margin_right", 10)
+	mb.add_theme_constant_override("margin_top", 6)
+	mb.add_theme_constant_override("margin_bottom", 6)
+	build_info_panel.add_child(mb)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 3)
+	mb.add_child(vb)
+	_build_info_title = Label.new()
+	_build_info_title.text = ""
+	_build_info_title.add_theme_font_size_override("font_size", 14)
+	_build_info_title.add_theme_color_override("font_color", CYAN)
+	vb.add_child(_build_info_title)
+	_build_info_detail = Label.new()
+	_build_info_detail.text = ""
+	_build_info_detail.add_theme_font_size_override("font_size", 12)
+	_build_info_detail.add_theme_color_override("font_color", Color(0.82, 0.90, 0.94))
+	vb.add_child(_build_info_detail)
+	_build_info_warning = Label.new()
+	_build_info_warning.text = ""
+	_build_info_warning.add_theme_font_size_override("font_size", 12)
+	_build_info_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_build_info_warning)
 
 # ------------------------------------------------------------
 func _panel_style(bg: Color, border: Color, width: int = 2, accent_left: int = 0) -> StyleBoxFlat:
@@ -466,11 +521,17 @@ func _on_card_input(event: InputEvent, key: String) -> void:
 
 # 数字键 1/2/3 与鼠标点击卡片完全等价：选中后进入对应炮塔的建造模式。
 # 建造模式下主控会在合法平台上显示半透明预览，并在点击平台时直接建造。
+# V0.5.2a：选中有效炮塔后必须通知主控——主控据此退出建墙/拆废墟模式。
+# 先落 UI 状态再 emit：主控的处理函数只负责拆掉地形模式，不会再回调本函数，
+# 因此不存在 select_build_type → build_mode_requested → select_build_type 的递归。
 func select_build_type(key: String) -> void:
 	if not build_input_enabled or not _build_cards.has(key):
 		return
 	_selected_build_type = "" if key == _selected_build_type else key
 	_refresh_build_cards()
+	# 取消选择（再次点击同一张卡）时不动地形模式，避免"点一下卡就强制退地形"
+	if _selected_build_type != "":
+		build_mode_requested.emit(_selected_build_type)
 
 func selected_build_type() -> String:
 	return _selected_build_type
@@ -581,6 +642,35 @@ func _build_result_panel() -> void:
 # ============================================================
 # V0.4 地形改造 UI：预览面板与工具按钮
 # ============================================================
+# V0.5.2 图例：说明"亮黄方框 = 可拆除"与"灰白设施 = 不可拆"。
+# 方框实际取色为 DetourConfig.C_YELLOW(0.98,0.78,0.20)+emission，故文案写成"亮黄"
+# 与画面一致，避免出现"文字说橙、画面是黄"的识别误导。
+# 单行小面板，不参与 is_pointer_over_ui（纯提示，点击穿透）。
+func _build_legend() -> void:
+	legend_panel = PanelContainer.new()
+	legend_panel.name = "Legend"
+	legend_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	legend_panel.offset_left = 16
+	legend_panel.offset_right = 306
+	legend_panel.offset_top = -144
+	legend_panel.offset_bottom = -104
+	legend_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	legend_panel.add_theme_stylebox_override("panel",
+		_panel_style(Color(0.03, 0.05, 0.07, 0.74), ORANGE_D, 1, 3))
+	add_child(legend_panel)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 8)
+	m.add_theme_constant_override("margin_right", 8)
+	m.add_theme_constant_override("margin_top", 3)
+	m.add_theme_constant_override("margin_bottom", 3)
+	legend_panel.add_child(m)
+	legend_label = Label.new()
+	legend_label.name = "LegendText"
+	legend_label.text = "图例  ▣ 亮黄方框 = 可拆除废墟（+20 金）\n       ▢ 灰白设施/桶箱 = 固定障碍（不可拆）"
+	legend_label.add_theme_color_override("font_color", Color(0.78, 0.84, 0.88))
+	legend_label.add_theme_font_size_override("font_size", 11)
+	m.add_child(legend_label)
+
 func _build_terrain_panel() -> void:
 	terrain_panel = PanelContainer.new()
 	terrain_panel.name = "TerrainPanel"
@@ -621,6 +711,13 @@ func _build_terrain_panel() -> void:
 	_terrain_detail.add_theme_font_size_override("font_size", 12)
 	_terrain_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_terrain_detail)
+
+	_terrain_window_warning = Label.new()
+	_terrain_window_warning.name = "WindowWarning"
+	_terrain_window_warning.text = ""
+	_terrain_window_warning.add_theme_font_size_override("font_size", 12)
+	_terrain_window_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_terrain_window_warning)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -857,9 +954,55 @@ func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: 
 			cost_text = "拆除自建墙 · 无金币返还"
 		_:
 			cost_text = "回收 +%d 金（当前 %d）" % [C.RUBBLE_REWARD, gold_now]
-	_terrain_detail.text = "格子 (%d, %d)   ·   墙体 %d/%d\n路线：%d → %d 格（%s%d）\n%s" % [
+	# V0.4.5：同时显示"路径段数"与"路线格数"，让玩家理解路线长短变化。
+	# 路径由 N 段构成 = N+1 个格子；改动前后格数差 = 段数差（CELL=1 时数值一致）。
+	var cells_now: int = int(length_now) + 1
+	var cells_new: int = int(new_len) + 1
+	_terrain_detail.text = "格子 (%d, %d)   ·   墙体 %d/%d\n路线：%d → %d 格（%s%d 段 = %s%d 路线格）\n%s" % [
 		cell.x, cell.y, wall_n, C.WALL_LIMIT,
-		int(length_now), int(new_len), sign, int(delta), cost_text]
+		int(length_now), int(new_len), sign, int(delta), sign, int(delta), cost_text]
+	# V0.5：新开放/关闭的分支提示（优先显示，这是地形改造最关键的战略信息）
+	var opened: String = String(info.get("opened_route", ""))
+	var closed: Array = info.get("closed_routes", [])
+	var route_hint := ""
+	if opened != "":
+		route_hint = "✦ 开放新路线：%s" % C.ROUTE_NAMES.get(opened, opened)
+	elif closed.size() > 0:
+		route_hint = "⚠ 封锁路线：%s" % ", ".join(closed)
+	# 防守窗口提示：路线缩短 = 敌人更快抵达 = 炮塔输出时间减少
+	var window_hint := ""
+	if ok and delta < -0.01:
+		var lost_sec := absf(delta) / 2.4
+		window_hint = "⚠ 路线缩短 %d 格 · 防守窗口减少约 %.1fs" % [int(absf(delta)), lost_sec]
+	elif ok and delta > 0.01:
+		window_hint = "路线延长 %d 格 · 防守窗口增加" % int(delta)
+	if route_hint != "" or window_hint != "" or String(info.get("strategic_hint", "")) != "":
+		# V0.5.2：把"这次操作的战略后果"集中在这一块显示，
+		# R3/R4 这类不改路线的战术障碍也能给出明确说明（否则玩家只会看到 +0 段）。
+		var lines: Array[String] = []
+		if route_hint != "":
+			lines.append(route_hint)
+		if window_hint != "":
+			lines.append(window_hint)
+		var strategic := String(info.get("strategic_hint", ""))
+		if strategic != "":
+			lines.append("▸ " + strategic)
+		_terrain_window_warning.text = "\n".join(lines)
+		_terrain_window_warning.add_theme_color_override("font_color",
+			YELLOW if (delta < -0.01 or closed.size() > 0) else Color(0.42, 0.86, 0.55))
+		_terrain_window_warning.visible = true
+	else:
+		_terrain_window_warning.text = ""
+		_terrain_window_warning.visible = false
+	# 面板加高以容纳警告行（原本 160，战略说明/缩短提示可能占 2 行）。
+	# 用 offset_bottom 而不是只改 custom_minimum_size：面板锚定 PRESET_TOP_RIGHT，
+	# 高度由 offsets 决定，只改最小尺寸在某些容器下会被裁切。
+	var nlines := 0
+	if _terrain_window_warning.visible:
+		nlines = _terrain_window_warning.text.split("\n").size()
+	var extra := 0 if nlines == 0 else 26 * nlines
+	terrain_panel.offset_bottom = terrain_panel.offset_top + 160 + extra
+	terrain_panel.custom_minimum_size = Vector2(272, 156 + extra)
 
 # 由主控设置当前路线长度，避免 UI 直接依赖 path_manager
 var _current_path_length: float = 0.0
@@ -876,5 +1019,45 @@ func hide_terrain_panel() -> void:
 func terrain_panel_visible() -> bool:
 	return terrain_panel != null and terrain_panel.visible
 
+# 测试钩子：返回面板"战略说明"区域的实际文字（面板不可见或无内容时为空串）。
+# 让自动化断言能直接核对玩家真正看到的文案，而不是只核对内部字段。
+func terrain_panel_hint_text() -> String:
+	if _terrain_window_warning == null or not _terrain_window_warning.visible:
+		return ""
+	return _terrain_window_warning.text
+
 func terrain_mode() -> String:
 	return _terrain_mode
+
+# ============================================================
+# V0.4.5 建造覆盖信息面板接口
+# ============================================================
+func show_build_info(tower_name: String, tower_range: float, covered: int,
+		total: int, pad_cell: Vector2i, zero_warning: bool,
+		tactical_note: String = "") -> void:
+	if build_info_panel == null:
+		return
+	build_info_panel.visible = true
+	_build_info_title.text = "建造预览 · %s @ (%d,%d)" % [tower_name, pad_cell.x, pad_cell.y]
+	_build_info_detail.text = "真实射程 %.1f 格   ·   有效覆盖 %d / %d 路线格" % [tower_range, covered, total]
+	# 警告色随覆盖有效性变化：零覆盖用红，低覆盖（<25%）用黄，正常用青。
+	_build_info_detail.add_theme_color_override("font_color",
+		RED if covered == 0 else (YELLOW if total > 0 and float(covered) / float(total) < 0.25 else CYAN))
+	if zero_warning:
+		_build_info_warning.text = "⚠ 当前路线下此平台零覆盖：建塔后几乎打不到敌人！建议改选其他平台或先规划地形。"
+		_build_info_warning.add_theme_color_override("font_color", RED)
+	elif tactical_note != "":
+		_build_info_warning.text = tactical_note
+		_build_info_warning.add_theme_color_override("font_color", Color(0.42, 0.86, 0.55))
+	else:
+		_build_info_warning.text = ""
+
+func hide_build_info() -> void:
+	if build_info_panel:
+		build_info_panel.visible = false
+
+func build_info_visible() -> bool:
+	return build_info_panel != null and build_info_panel.visible
+
+func terrain_window_warning_text() -> String:
+	return _terrain_window_warning.text if _terrain_window_warning else ""

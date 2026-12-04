@@ -1,0 +1,35 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+=== A. PROGRESS CROSS-ROUTE ===
+active=north  north=29 mid=25 south=27  active_len=28.0
+south idx=8  own=0.308  reported_by_old_progress_at=0.500  err=0.192
+-- old progress_at monotonic check (south route, idx 6..14) --
+  idx= 6 old=0.286 own=0.231
+  idx= 7 old=0.393 own=0.269
+  idx= 8 old=0.500 own=0.308
+  idx= 9 old=0.536 own=0.346
+  idx=10 old=0.571 own=0.385
+  idx=11 old=0.607 own=0.423
+  idx=12 old=0.643 own=0.462
+  idx=13 old=0.679 own=0.500
+  idx=14 old=0.714 own=0.538
+  monotonic_drops=0
+-- per-route bias at idx=8 (old - own) --
+  north  points=29  old=0.286  own=0.286  bias=+0.000
+  mid    points=25  old=0.437  own=0.333  bias=+0.104
+  south  points=27  old=0.500  own=0.308  bias=+0.192
+=== B. TARGET STABILITY (minigun @P4) ===
+tower range=5.10 (鍚珮鍦板姞鎴?
+alive=16  in_range=15
+  frames=360  frames_with_target=283  frames_no_target=77
+  target_switches(observed)=8   tower.target_switches=9
+  shots_fired(tower counter)=18
+  yaw_err avg=0.012 max=0.214 rad   bad_aim_frames=0 (0% of engaged)
+=== C. STATS FIELDS (for report) ===
+  tower_type=minigun interval=0.25 range=5.10
+=== D. OLD vs NEW TARGET SCORING (same frames, same enemies) ===
+  frames_compared=282
+  top_target_diverged_frames=204 (72.3%)  <-- 鏃у叕寮忔妸鍙︿竴鍙晫浜哄綋鎴愭洿闈犲墠
+  best_target_flips  old=18  new=17
+  max_progress_delta_at_top=0.096

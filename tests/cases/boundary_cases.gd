@@ -125,7 +125,7 @@ func run(h) -> void:
 			"T-RESET-1 金币/核心/波次重置", "gold=%d hp=%d wave=%d" % [m2.gold, m2.core_hp, m2.wave_index])
 		h.ok(m2.towers.is_empty() and m2.enemies.is_empty() and m2.spawn_queue.is_empty(),
 			"T-RESET-2 塔/敌人/队列清空")
-		h.ok(m2.world.rubble_nodes.size() == 3, "T-RESET-3 三处废墟恢复")
+		h.ok(m2.world.rubble_nodes.size() == 4, "T-RESET-3 四处废墟恢复（V0.5 新增R3/R4战术障碍）")
 		h.ok(not m2.game_over and not h.root.get_tree().paused and Engine.time_scale == 1.0,
 			"T-RESET-4 结算/暂停/倍速状态复位")
 		h.ok(absf(m2.prep_timer - 12.0) < 0.2, "T-RESET-5 准备倒计时重置")

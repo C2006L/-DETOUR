@@ -1,0 +1,9 @@
+routes north=29 mid=25 south=27
+tower=minigun interval=0.25 range=5.10
+SHOT 10b_legacy_before_closeup  (tower=(713,423) in_range_enemies=8 head_yaw=-115deg)
+SHOT 10_legacy_before
+A(legacy) switches=17 yaw_err avg=0.050 max=0.922rad(53deg) bad_aim_frames=6 shots=17
+SHOT 11b_fixed_after_closeup  (tower=(712,422) in_range_enemies=8 head_yaw=-88deg)
+SHOT 11_fixed_after
+B(fixed)  switches=12 yaw_err avg=0.002 max=0.065rad(4deg) bad_aim_frames=0 shots=18 stall_fires=0
+DELTA switches 17 -> 12 | yaw_err_max 0.922 -> 0.065 rad | bad_frames 6 -> 0

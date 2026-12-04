@@ -1,0 +1,50 @@
+PASS | T1 点机枪卡片后建墙模式退出  | terrain=0
+PASS | T1 机枪塔已选中  | minigun
+PASS | T1 两模式不同时激活
+PASS | T1 真实点击平台成功摆放机枪塔  | towers=0→1
+SHOT 01_t1_wall_to_minigun
+PASS | T2 建墙 → 重炮塔：地形退出、重炮选中  | terrain=0 type=cannon
+PASS | T2 成功摆放重炮塔  | cannon
+SHOT 02_t2_wall_to_cannon
+PASS | T3 拆废墟（已选 R1）→ 电磁塔：地形退出且选中格清除  | terrain=0 selected=(-1, -1)
+PASS | T3 拆除面板已关闭
+PASS | T3 成功摆放电磁塔
+SHOT 03_t3_demolish_to_tesla
+PASS | T4 机枪塔 → 建墙：炮塔取消、建墙激活  | type='' terrain=1
+PASS | T4 建墙模式下点地图不产塔  | towers=0
+PASS | T4 同一位置真的执行了建墙（证明走的是地形分支）  | wall 0→1 at (6, 4)
+PASS | T4 点击后仍在建墙模式
+SHOT 04_t4_build_to_wall
+PASS | T5 重炮塔 → 拆废墟：炮塔取消、拆除激活  | type='' terrain=2
+PASS | T5 拆除模式点击废墟正常弹面板  | selected=(7, 5)
+SHOT 05_t5_build_to_demolish
+PASS | T6 炮塔模式按 W：退出建造进入建墙  | terrain=1 type=''
+SHOT 06_t6_key_w
+PASS | T7 建墙 + 数字键 1：退出建墙进入机枪塔  | terrain=0 type=minigun
+PASS | T7 建墙 + 数字键 2：退出建墙进入重炮塔  | terrain=0 type=cannon
+PASS | T7 建墙 + 数字键 3：退出建墙进入电磁塔  | terrain=0 type=tesla
+SHOT 07_t7_key_num_from_wall
+PASS | T8 拆废墟 + 数字键 1：退出拆除进入机枪塔  | terrain=0 type=minigun
+PASS | T8 拆废墟 + 数字键 2：退出拆除进入重炮塔  | terrain=0 type=cannon
+PASS | T8 拆废墟 + 数字键 3：退出拆除进入电磁塔  | terrain=0 type=tesla
+SHOT 08_t8_key_num_from_demolish
+PASS | T9 连续建造三座机枪塔  | towers=0→3
+PASS | T9 建造后仍保持机枪选择  | minigun
+SHOT 09_t9_continuous
+T10 btn:wall -> terrain=1 build='' ghost=false
+T10 card:minigun -> terrain=0 build='minigun' ghost=false
+T10 btn:demolish -> terrain=2 build='' ghost=false
+T10 key:2 -> terrain=0 build='cannon' ghost=false
+T10 btn:wall -> terrain=1 build='' ghost=false
+T10 card:tesla -> terrain=0 build='tesla' ghost=false
+T10 key:D -> terrain=2 build='' ghost=false
+T10 key:1 -> terrain=0 build='minigun' ghost=false
+T10 btn:demolish -> terrain=2 build='' ghost=false
+T10 key:3 -> terrain=0 build='tesla' ghost=false
+PASS | T10 十次真实切换无模式并存、无预览冲突  | violations=0 steps=10
+PASS | T10 正对照：建造模式下平台上有炮塔幽灵预览  | ghost=true
+SHOT 10b_t10_ghost_positive
+PASS | T10 负对照：切到建墙后同一平台无炮塔幽灵  | ghost=false terrain=1
+SHOT 10c_t10_ghost_negative
+SHOT 10_t10_oscillate
+RESULT PASS=27 FAIL=0

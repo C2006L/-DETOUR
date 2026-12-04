@@ -1,0 +1,39 @@
+MODE after D: terrain_mode=2 (DEMOLISH)
+SHOT 01_rubble_hover
+PASS | 进入拆除模式
+SHOT 01b_rubble_zoom
+DBG mouse=(595.0, 289.0) ground=(-2.542015, 0.299997, -0.509083) cell=(8, 7) hover_cell=(8, 7) clearable=true
+DBG r1_screen=(595.729, 289.7865) back_cell=(8, 7) cam_size=23.00 vp=(1280.0, 720.0) win=(1280, 720)
+STATUS hover text: 可拆除废墟 (8,7) · 点击选中后弹出拆除面板
+PASS | 悬停废墟时状态栏显示明确文字「可拆除废墟」  | 可拆除废墟 (8,7) · 点击选中后弹出拆除面板
+SHOT 01c_rubble_hover_text
+PASS | 点击 R1 后 selected_cell=R1  | selected=(8, 7)
+PASS | 拆除面板已出现
+SHOT 02_selected_panel
+PASS | 鼠标移到确认按钮上面板仍可见（原 Bug 核心）  | panel=true
+PASS | 鼠标移动后选中对象不变  | selected=(8, 7)
+PASS | 确认按钮可用
+SHOT 03_mouse_on_confirm
+CONFIRM gold 800 -> 820
+PASS | 确认拆除 +20 金  | gold=820
+PASS | 确认后面板关闭
+PASS | 确认后选中态清除
+PASS | R1 已不可再拆
+SHOT 04_after_confirm
+PASS | 点击 R2 进入选中态
+SHOT 05_r2_selected_move_to_panel
+PASS | R1+R2 双拆后中线开放  | routes=["north", "mid", "south"]
+SHOT 06_mid_open
+PASS | ESC 关闭面板并清除选中
+PASS | 图例面板可见
+SHOT 07_legend
+PASS | 点击固定障碍不出现拆除面板  | cell=(1, 1)
+TOWERS built=3
+WAVE active=true enemies=3
+ROUTES in field: { "north": 1, "mid": 1, "south": 1 }
+PASS | 多路线进攻场景有敌人  | enemies=3
+SHOT 08_multi_route_attack
+TOTAL shots_fired=4
+PASS | 三塔在真实窗口下均在开火  | shots=4
+SHOT 09_towers_firing
+RESULT PASS=18 FAIL=0

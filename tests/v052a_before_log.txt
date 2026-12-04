@@ -1,0 +1,9 @@
+TAG=after
+step1 terrain=1 (WALL)
+step2 terrain=0 build='minigun'
+step2 两模式并存 = false
+step3 ghost=true terrain_panel=false
+SHOT 00c_after_both_modes
+step4 towers 0 → 1   (期望 +1)
+step4 status=已切换到机枪塔建造 · 地形模式已退出
+SHOT 00d_after_can_place

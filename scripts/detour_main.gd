@@ -35,6 +35,8 @@ var build_preview_ring: MeshInstance3D = null
 var build_preview_mat: StandardMaterial3D = null
 var _preview_type: String = ""
 var _preview_slot: int = -1
+# V0.4.5：建造确认后的覆盖缓存，供 HUD/测试查询"确认后覆盖数据正确刷新"
+var coverage_cache: Dictionary = {}
 
 # V0.4 地形改造状态机
 enum TerrainMode { NONE, WALL, DEMOLISH }
@@ -42,6 +44,15 @@ var terrain_mode: int = TerrainMode.NONE
 var terrain_op_cell: Vector2i = Vector2i(-1, -1)
 var terrain_op_info: Dictionary = {}
 var _terrain_hover_cell: Vector2i = Vector2i(-1, -1)
+# ============================================================
+# V0.5.2 hovered_cell / selected_cell 分离
+# 旧实现只有 _terrain_hover_cell，且每帧在地形模式下重算：
+# 鼠标一旦离开废墟格，_clear_terrain_hover_visuals() 会直接隐藏确认面板，
+# 玩家根本无法把鼠标移到"确认拆除"按钮上。
+# 现在 selected_cell 是独立、持久的选择状态：只有确认/取消/点空地/ESC
+# 才会清除，鼠标移出目标不影响它。
+# ============================================================
+var selected_cell: Vector2i = Vector2i(-1, -1)
 # V0.4.2 GUI 采集钩子：默认 -1 关闭；仅自动化截图时强制悬停格，玩家操作不受影响
 var capture_hover_cell: Vector2i = Vector2i(-1, -1)
 
@@ -70,16 +81,22 @@ func _ready() -> void:
 	ui.wave_start_requested.connect(_on_wave_start_requested)
 	ui.restart_requested.connect(_on_restart)
 	ui.terrain_mode_requested.connect(_on_terrain_mode_requested)
+	# V0.5.2a 双向互斥的另一半：炮塔建造模式必须把地形模式关掉
+	ui.build_mode_requested.connect(_on_build_mode_requested)
 	ui.terrain_confirm_requested.connect(_on_terrain_confirm_requested)
 	ui.terrain_cancel_requested.connect(_on_terrain_cancel_requested)
 	ui.route_toggle_requested.connect(_on_route_toggle_requested)
 	_refresh_hud()
+	_recompute_coverage_cache()
 
 func _process(delta: float) -> void:
 	# 预览属于规划反馈：暂停时也跟随鼠标更新，便于暂停状态下规划建造
 	if not game_over:
 		_update_build_preview()
 		_update_terrain_preview()
+		_update_tower_hover()
+	else:
+		_clear_tower_hover()
 	if game_over or paused:
 		return
 	_elapsed += delta
@@ -105,7 +122,10 @@ func _process(delta: float) -> void:
 func _update_rubble_hover() -> void:
 	var ground := _screen_to_ground(get_viewport().get_mouse_position())
 	var hit: Node3D = null
-	if ground != Vector3.INF:
+	# V0.5.2a：炮塔建造模式下不显示"可拆除废墟"高亮与提示。
+	# 否则玩家在摆放炮塔时，鼠标扫过废墟会看到拆除提示，误以为两种模式同时生效。
+	var build_active := ui.selected_build_type() != ""
+	if ground != Vector3.INF and not build_active:
 		hit = _rubble_near(ground)
 	if hit != _hover_rubble:
 		if is_instance_valid(_hover_rubble):
@@ -116,7 +136,7 @@ func _update_rubble_hover() -> void:
 	if terrain_mode == TerrainMode.NONE:
 		# 非地形模式下保留旧提示；地形模式下由更详细的预览提示接管
 		if is_instance_valid(hit):
-			ui.set_status_override("可拆除废墟 · 点击 +20 金")
+			ui.set_status_override("可拆除废墟 · 点击选中（拆除 +%d 金）" % C.RUBBLE_REWARD)
 		else:
 			ui.clear_status_override()
 
@@ -124,6 +144,10 @@ func _set_rubble_highlight(node: Node3D, on: bool) -> void:
 	var mark := node.get_node_or_null("Mark")
 	if mark:
 		mark.scale = Vector3.ONE * (1.45 if on else 1.0)
+	# V0.5.2：hover 时亮黄方框整体轻微放大，俯视视角下比只放大菱形标记更醒目
+	var frame := node.get_node_or_null("Frame")
+	if frame:
+		frame.scale = Vector3.ONE * (1.10 if on else 1.0)
 
 # ------------------------------------------------------------
 # 选中炮塔时显示真实射程圈（半透明环）。跟随 ui.selected_tower_slot：
@@ -172,7 +196,13 @@ func _tick_spawns(delta: float) -> void:
 func _spawn_enemy(type: String) -> void:
 	var enemy := DetourEnemy.new()
 	add_child(enemy)
-	enemy.setup(type, path_manager.get_points(), path_manager)
+	# V0.5 分流：每个敌人按轮询选择一条当前可用分支，各走各的路线。
+	# 中线只有 R1+R2 双拆后才进入候选，因此不会被最短路线独占。
+	var route_key := path_manager.pick_route_for_spawn()
+	var points: Array[Vector3] = path_manager.route_world_points(route_key)
+	if points.is_empty():
+		points = path_manager.get_points()  # 极端兜底
+	enemy.setup(type, points, path_manager, route_key)
 	enemy.died.connect(_on_enemy_died)
 	enemy.reached_core.connect(_on_enemy_reached_core)
 	enemies.append(enemy)
@@ -180,10 +210,9 @@ func _spawn_enemy(type: String) -> void:
 func _start_wave() -> void:
 	if wave_index >= C.WAVES.size() or game_over:
 		return
-	# 战斗开始时自动退出地形编辑模式，清理所有未提交预览，并锁住工具按钮
+	# V0.5：战斗期允许改道，开波仅清理未提交预览；地形工具保持可用。
 	_cancel_terrain_mode()
 	_discard_terrain_preview()
-	ui.set_terrain_enabled(false)
 	wave_index += 1
 	wave_active = true
 	spawn_queue.clear()
@@ -290,12 +319,71 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_SPACE:
 			ui._on_pause()
 
+# ============================================================
+# V0.4.5 炮塔拾取：用独立碰撞层 8 的射线检测，命中拾取体后经 meta 回到塔。
+# 射线从相机沿鼠标方向发出，命中整座可见模型（含炮管/顶部/装甲），
+# 因此不再要求精确点击底座。最近命中优先，天然避免邻近塔误选。
+# ============================================================
+const PICK_COLLISION_MASK := 128  # 与 DetourTower.PICK_LAYER 对应
+
+func _ray_pick_tower(screen: Vector2) -> DetourTower:
+	var cam := world.main_camera
+	if cam == null:
+		return null
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return null
+	var from := cam.project_ray_origin(screen)
+	var dir := cam.project_ray_normal(screen)
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * 200.0)
+	query.collision_mask = PICK_COLLISION_MASK
+	query.collide_with_bodies = false
+	query.collide_with_areas = true
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	var collider: Object = hit.get("collider")
+	if collider is Area3D:
+		var area := collider as Area3D
+		if area.has_meta("tower_ref"):
+			var tw = area.get_meta("tower_ref")
+			if tw is DetourTower and is_instance_valid(tw):
+				return tw
+	return null
+
+func _update_tower_hover() -> void:
+	var over_ui := ui.is_pointer_over_ui()
+	var picked: DetourTower = null
+	if not over_ui and terrain_mode == TerrainMode.NONE and ui.selected_build_type() == "":
+		picked = _ray_pick_tower(get_viewport().get_mouse_position())
+	for t in towers.values():
+		var tw := t as DetourTower
+		if is_instance_valid(tw):
+			tw.set_hovered(tw == picked)
+
+func _clear_tower_hover() -> void:
+	for t in towers.values():
+		var tw := t as DetourTower
+		if is_instance_valid(tw):
+			tw.set_hovered(false)
+
 # 世界点击路由：建造模式下优先直接建造；未选择时保留原平台弹出菜单。
 func _handle_world_click(ground: Vector3, screen: Vector2) -> void:
 	if game_over:
 		return
+	# V0.5.2a：互斥保证本函数只在地形模式为 NONE 时被调用。
+	# 这里再拦一道：万一有空模式残留，宁可吞掉这次点击，也不要在建墙模式里盖出一座塔。
+	if terrain_mode != TerrainMode.NONE:
+		return
 	var build_type := ui.selected_build_type()
 	if build_type != "":
+		# V0.4.5：建造模式下点已建塔的任意部位也应选中它（射线优先）。
+		var picked := _ray_pick_tower(screen)
+		if picked != null:
+			_show_tower_menu_at(picked, screen)
+			ui.clear_build_selection()
+			_hide_build_preview()
+			return
 		var slot := _pad_near(ground)
 		if slot >= 0:
 			# 已建塔平台优先打开升级/出售菜单，并退出建造模式，避免误覆盖原交互
@@ -314,7 +402,11 @@ func _handle_world_click(ground: Vector3, screen: Vector2) -> void:
 		_show_toast("请选择青蓝色建造平台 · ESC / 右键取消")
 		return
 
-	var tower := _tower_near(ground)
+	# V0.4.5：先用独立拾取体射线命中整座模型（顶部/炮管/装甲/底座均可），
+	# 命中失败再回退到旧的地面投影距离判定，兼容历史上的测试入口。
+	var tower := _ray_pick_tower(screen)
+	if tower == null:
+		tower = _tower_near(ground)
 	if tower != null:
 		_show_tower_menu_at(tower, screen)
 		return
@@ -358,6 +450,10 @@ func _hide_build_preview() -> void:
 	build_preview_mat = null
 	_preview_type = ""
 	_preview_slot = -1
+	if is_instance_valid(world):
+		world.clear_coverage()
+	if is_instance_valid(ui):
+		ui.hide_build_info()
 
 func _rebuild_build_preview(type: String) -> void:
 	_hide_build_preview()
@@ -401,6 +497,13 @@ func _rebuild_build_preview(type: String) -> void:
 	_preview_type = type
 
 func _update_build_preview() -> void:
+	# V0.5.2a 防御性互斥：地形模式下绝不允许出现炮塔幽灵模型/射程环/覆盖高亮。
+	# 正常流程下 _on_build_mode_requested 已把地形模式关掉，这里是第二道闸门，
+	# 防止任何遗漏的入口（脚本调用、测试钩子、未来新增 UI）造成两种预览叠加。
+	if terrain_mode != TerrainMode.NONE:
+		if is_instance_valid(build_preview) or _preview_type != "":
+			_hide_build_preview()
+		return
 	var type := ui.selected_build_type()
 	if type == "" or not C.TOWERS.has(type):
 		_hide_build_preview()
@@ -433,6 +536,22 @@ func _update_build_preview() -> void:
 			rm.emission = tint
 	_preview_slot = slot
 
+	# V0.4.5：用正式路线 + 真实塔位 + XZ 平面距离 + 各塔真实射程计算覆盖。
+	# 不修改任何寻路/数值；高亮仅视觉，覆盖不足/零覆盖如实提示，不禁止建造。
+	var pad_cell: Vector2i = C.BUILD_CELLS[slot]
+	var cov := path_manager.coverage_for(type, pad_cell, path_manager.get_current_cells())
+	var covered: int = int(cov["count"])
+	var total: int = int(cov["total"])
+	world.show_coverage(cov["cells"], tint)
+	# V0.5.1 战术价值提示：高地平台标注加成；活跃分支标注路线定位
+	var tactical := ""
+	if PathManager.is_high_ground(pad_cell):
+		tactical = "◆ 高地制高点：射程 +%.1f" % C.HIGH_GROUND_RANGE_BONUS
+		if type == "cannon":
+			tactical += " · 爆炸 +%.2f" % C.HIGH_GROUND_SPLASH_BONUS
+	ui.show_build_info(String(cfg["name"]), float(cfg["range"]), covered, total,
+		pad_cell, covered == 0, tactical)
+
 # ============================================================
 # V0.4 地形改造：预览 → 校验 → 确认状态机
 # ============================================================
@@ -442,7 +561,8 @@ static func _world_to_cell(pos: Vector3) -> Vector2i:
 		roundi(pos.z / C.CELL + (C.GRID_H - 1) * 0.5))
 
 func _terrain_editable() -> bool:
-	return not game_over and not wave_active
+	# V0.5：战斗期允许地形改造，敌人会自动按新路线重新寻路（详见 _reroute_live_enemies）
+	return not game_over
 
 func _on_terrain_mode_requested(mode: String) -> void:
 	if game_over:
@@ -450,21 +570,44 @@ func _on_terrain_mode_requested(mode: String) -> void:
 	if terrain_mode != TerrainMode.NONE and _mode_name(terrain_mode) == mode:
 		_cancel_terrain_mode()
 		return
-	if wave_active or not ui.terrain_enabled:
-		_show_toast("战斗中禁止地形改造 · 请等待准备阶段")
+	if not ui.terrain_enabled:
+		_show_toast("地形工具已锁定")
 		return
 	_cancel_build_mode()
 	terrain_mode = TerrainMode.WALL if mode == "wall" else TerrainMode.DEMOLISH
 	ui.set_terrain_mode(mode)
+	# V0.5.2a：WALL ↔ DEMOLISH 互相切换时必须清掉上一个模式遗留的状态。
+	# 之前只重置 terrain_op_cell，selected_cell / _terrain_hover_cell 会残留，
+	# 导致从拆除切到建墙再切回来时，面板还锁定在旧格子上。
 	terrain_op_cell = Vector2i(-1, -1)
 	terrain_op_info = {}
+	selected_cell = Vector2i(-1, -1)
+	_terrain_hover_cell = Vector2i(-1, -1)
+	ui.hide_terrain_panel()
+	ui.clear_status_override()
 	world.clear_predicted_route()
 	world.hide_wall_preview()
 	world.hide_rubble_outline()
 	world.hide_hover_cell()
-	ui.clear_status_override()
 	_show_toast("建墙模式 · 悬停战术格预览，W/ESC/右键取消" if mode == "wall"
 		else "拆除模式 · 悬停废墟查看预览，D/ESC/右键取消")
+
+# V0.5.2a 反向互斥：玩家通过卡片或数字键 1/2/3 进入炮塔建造模式。
+# 此时必须把建墙/拆废墟整体退出（含选中格、预览、面板、状态栏），
+# 否则 _unhandled_input 里 terrain_mode != NONE 的分支会抢走点击，
+# 表现为"点了平台却在执行地形操作、炮塔摆不上去"。
+# 注意：本函数不得回调 ui.select_build_type()，否则会与 build_mode_requested 形成递归。
+func _on_build_mode_requested(type: String) -> void:
+	if game_over:
+		# 结算后 UI 已锁，理论上不会走到这里；保险起见直接撤销选择
+		ui.clear_build_selection()
+		return
+	if terrain_mode != TerrainMode.NONE:
+		_cancel_terrain_mode()
+		var tn: String = String(C.TOWERS[type]["name"]) if C.TOWERS.has(type) else "炮塔"
+		_show_toast("已切换到%s建造 · 地形模式已退出" % tn)
+	# 强制丢弃旧炮塔预览，下一帧按新 type 重建，避免残留另一种塔的幽灵模型
+	_hide_build_preview()
 
 static func _mode_name(mode: int) -> String:
 	return "wall" if mode == TerrainMode.WALL else "demolish"
@@ -476,6 +619,7 @@ func _cancel_terrain_mode() -> void:
 	terrain_op_cell = Vector2i(-1, -1)
 	terrain_op_info = {}
 	_terrain_hover_cell = Vector2i(-1, -1)
+	selected_cell = Vector2i(-1, -1)
 	ui.set_terrain_mode("")
 	ui.hide_terrain_panel()
 	ui.clear_status_override()
@@ -489,6 +633,7 @@ func _discard_terrain_preview() -> void:
 	terrain_op_cell = Vector2i(-1, -1)
 	terrain_op_info = {}
 	_terrain_hover_cell = Vector2i(-1, -1)
+	selected_cell = Vector2i(-1, -1)
 	ui.hide_terrain_panel()
 	ui.clear_status_override()
 	world.clear_predicted_route()
@@ -509,18 +654,21 @@ func _clear_terrain_hover_visuals() -> void:
 func _update_terrain_preview() -> void:
 	if terrain_mode == TerrainMode.NONE:
 		return
-	if wave_active or game_over:
+	if game_over:
 		_cancel_terrain_mode()
 		return
 	var ground := _screen_to_ground(get_viewport().get_mouse_position())
 	if ground == Vector3.INF:
-		_clear_terrain_hover_visuals()
+		# 已选中对象时不清除：鼠标移到面板/UI 上方不应吞掉选择状态
+		if not _has_selection():
+			_clear_terrain_hover_visuals()
 		return
 	var cell := _world_to_cell(ground)
 	if capture_hover_cell.x >= 0:
 		cell = capture_hover_cell
 	if not path_manager.grid.in_bounds(cell):
-		_clear_terrain_hover_visuals()
+		if not _has_selection():
+			_clear_terrain_hover_visuals()
 		return
 	_terrain_hover_cell = cell
 	var wall_n: int = int(path_manager.grid.wall_count())
@@ -557,28 +705,70 @@ func _update_terrain_preview() -> void:
 			var change: int = int(info["delta"]) if ok else 0
 			var state_text := "非法 · %s" % String(info["reason"]) if not ok else (
 				"合法但路线不变" if state == "noop" else "合法 · 会改道")
-			ui.set_status_override("建墙 (%d,%d) · %s · 路线 %d→%d (%+d)" % [
-				cell.x, cell.y, state_text, now_len, new_len, change])
+			var window_hint := ""
+			if ok and change < -0.01:
+				window_hint = " · ⚠ 防守窗口减少"
+			ui.set_status_override("建墙 (%d,%d) · %s · 路线 %d→%d (%+d 段 = %+d 格)%s" % [
+				cell.x, cell.y, state_text, now_len, new_len, change, change, window_hint])
 
 	elif terrain_mode == TerrainMode.DEMOLISH:
+		# ---- 已选中：面板/轮廓锁定在 selected_cell，鼠标移出目标不消失 ----
+		if _has_selection():
+			if not path_manager.grid.can_clear_rubble(selected_cell):
+				# 选中对象已被拆除或状态失效 → 结束选择
+				_cancel_terrain_selection()
+				return
+			var sinfo := path_manager.preview_terrain_change("clear_rubble", selected_cell)
+			# V0.5.2：面板除了数值，还必须用一句话讲清"拆了会发生什么"——
+			# R1/R2 要说明双拆才开中线，R3/R4 要说明只开放部署空间不改路线。
+			sinfo["strategic_hint"] = _rubble_strategic_hint(selected_cell, sinfo)
+			terrain_op_cell = selected_cell
+			terrain_op_info = sinfo
+			world.hide_wall_preview()
+			world.show_rubble_outline(selected_cell)
+			world.show_hover_cell(selected_cell, C.C_ORANGE)
+			world.draw_predicted_route(sinfo["path"])
+			ui.show_terrain_panel("clear_rubble", selected_cell, sinfo, gold, wall_n)
+			var sd: int = int(sinfo["delta"])
+			var shint := " · ⚠ 防守窗口减少" if sd < 0 else ""
+			ui.set_status_override(
+				"已选中废墟 (%d,%d) · 回收 +%d 金 · 路线 %d→%d (%+d 段 = %+d 格)%s · 点击面板确认或取消" % [
+					selected_cell.x, selected_cell.y, C.RUBBLE_REWARD,
+					int(path_manager.get_path_length()), int(sinfo["length"]), sd, sd, shint])
+			return
+		# ---- 未选中：只做悬停高亮 + 路线预测，不弹确认面板 ----
 		if path_manager.grid.can_clear_rubble(cell):
 			var info := path_manager.preview_terrain_change("clear_rubble", cell)
-			terrain_op_cell = cell
-			terrain_op_info = info
 			world.hide_wall_preview()
 			world.show_rubble_outline(cell)
 			world.show_hover_cell(cell, C.C_ORANGE)
 			world.draw_predicted_route(info["path"])
-			ui.show_terrain_panel("clear_rubble", cell, info, gold, wall_n)
-			ui.set_status_override("拆除废墟 (%d,%d) · 回收 +%d 金 · 路线 %d→%d (%+d)" % [
-				cell.x, cell.y, C.RUBBLE_REWARD,
-				int(path_manager.get_path_length()), int(info["length"]), int(info["delta"])])
+			ui.set_status_override("可拆除废墟 (%d,%d) · 点击选中后弹出拆除面板" % [cell.x, cell.y])
 		else:
-			_clear_terrain_hover_visuals()
+			world.hide_rubble_outline()
+			world.hide_wall_preview()
+			world.hide_hover_cell()
+			world.clear_predicted_route()
+			ui.clear_status_override()
+
+# V0.5.2 废墟拆除的"战略说明"：一句话告诉玩家这次拆除会带来什么。
+# R1/R2：中线需双拆才开放，未开时明确指出还差哪一处（面板固定显示，不依赖悬停）。
+# R3/R4：只开放该格炮塔部署空间，不改变敌人路线，必须写明以免误解。
+func _rubble_strategic_hint(cell: Vector2i, info: Dictionary) -> String:
+	if String(info.get("opened_route", "")) != "":
+		return ""  # 已有"✦ 开放新路线"提示，不重复
+	if C.MID_GATE_CELLS.has(cell):
+		for v in C.MID_GATE_CELLS:
+			if v != cell and path_manager.grid.can_clear_rubble(v):
+				return "中线需双拆 · 尚缺另一处废墟 (%d,%d)" % [v.x, v.y]
+		return "中线已开放"
+	if C.RUBBLE_CELLS.has(cell):
+		return "战术障碍 · 拆除后开放该格炮塔部署空间，不改变敌人路线"
+	return ""
 
 func _handle_terrain_click(ground: Vector3) -> void:
 	if not _terrain_editable():
-		_show_toast("仅准备阶段可改造地形")
+		_show_toast("当前无法改造地形")
 		return
 	var cell := _world_to_cell(ground)
 	if not path_manager.grid.in_bounds(cell):
@@ -597,21 +787,48 @@ func _handle_terrain_click(ground: Vector3) -> void:
 		_execute_terrain("build_wall", cell)
 	elif terrain_mode == TerrainMode.DEMOLISH:
 		if path_manager.grid.can_clear_rubble(cell):
-			# 点击废墟 = 选中并展示拆除预览，等待确认
-			terrain_op_cell = cell
-			terrain_op_info = path_manager.preview_terrain_change("clear_rubble", cell)
-			world.show_rubble_outline(cell)
-			ui.show_terrain_panel("clear_rubble", cell, terrain_op_info, gold, path_manager.grid.wall_count())
-			_show_toast("已选中废墟 · 点击确认拆除或按 ESC 取消")
+			_select_rubble(cell)
+		elif _has_selection():
+			# 点击空白地面 → 取消选择（仍留在拆除模式）
+			_cancel_terrain_selection()
+			_show_toast("已取消选择 · 继续点击其他废墟")
 		else:
 			_show_toast("请点击可拆除废墟")
+
+# V0.5.2：选中一处可拆废墟。selected_cell 为持久状态，面板固定在屏幕右上角，
+# 鼠标离开废墟或移到面板上都不会清除选择。
+func _select_rubble(cell: Vector2i) -> void:
+	selected_cell = cell
+	terrain_op_cell = cell
+	terrain_op_info = path_manager.preview_terrain_change("clear_rubble", cell)
+	world.hide_wall_preview()
+	world.show_rubble_outline(cell)
+	world.show_hover_cell(cell, C.C_ORANGE)
+	ui.show_terrain_panel("clear_rubble", cell, terrain_op_info, gold,
+		path_manager.grid.wall_count())
+	_show_toast("已选中废墟 (%d,%d) · 点击面板确认拆除，或 ESC / 点空地取消" % [cell.x, cell.y])
+
+# V0.5.2：结束选择（不退出拆除模式）
+func _cancel_terrain_selection() -> void:
+	selected_cell = Vector2i(-1, -1)
+	terrain_op_cell = Vector2i(-1, -1)
+	terrain_op_info = {}
+	ui.hide_terrain_panel()
+	ui.clear_status_override()
+	world.hide_rubble_outline()
+	world.hide_wall_preview()
+	world.hide_hover_cell()
+	world.clear_predicted_route()
+
+func _has_selection() -> bool:
+	return selected_cell.x >= 0
 
 # 确认按钮对拆除与建墙两种模式都有效；只有校验通过的预览可被确认
 func _on_terrain_confirm_requested() -> void:
 	if terrain_mode == TerrainMode.NONE or terrain_op_cell == Vector2i(-1, -1):
 		return
 	if not _terrain_editable():
-		_show_toast("仅准备阶段可改造地形")
+		_show_toast("当前无法改造地形")
 		return
 	if terrain_op_info.is_empty() or not bool(terrain_op_info.get("ok", false)):
 		_show_toast(String(terrain_op_info.get("reason", "当前操作不可确认")))
@@ -623,7 +840,7 @@ func _on_terrain_confirm_requested() -> void:
 
 func _execute_terrain(op: String, cell: Vector2i) -> void:
 	if not _terrain_editable():
-		_show_toast("仅准备阶段可改造地形")
+		_show_toast("当前无法改造地形")
 		return
 	if op == "build_wall":
 		if gold < C.WALL_COST:
@@ -632,6 +849,13 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 		if path_manager.grid.wall_count() >= C.WALL_LIMIT:
 			_show_toast("墙体已达上限 %d/%d" % [C.WALL_LIMIT, C.WALL_LIMIT])
 			return
+		# V0.5：战斗期不允许把墙建在敌人当前所在格，避免敌人卡死在墙里
+		var cell_world := C.grid_to_world(cell.x, cell.y, 0.0)
+		for e in enemies:
+			if is_instance_valid(e) and e.hp > 0.0:
+				if Vector2(e.global_position.x - cell_world.x, e.global_position.z - cell_world.z).length() < 0.55:
+					_show_toast("该格有敌人通过 · 无法建墙")
+					return
 	if not path_manager.apply_terrain_change(op, cell):
 		var reason := String(path_manager.preview_terrain_change(op, cell).get("reason", "操作失败"))
 		_show_toast(reason)
@@ -662,9 +886,38 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 	world.hide_hover_cell()
 	terrain_op_cell = Vector2i(-1, -1)
 	terrain_op_info = {}
+	selected_cell = Vector2i(-1, -1)
 	ui.hide_terrain_panel()
 	ui.clear_status_override()
 	_refresh_hud()
+	_recompute_coverage_cache()
+	_reroute_live_enemies()
+
+# V0.5：地形变化后，让每个存活敌人按自己所在分支重新接入新路线。
+# 只有仍然可通行的分支才重寻路；被封分支的敌人改走当前主路线，避免卡死。
+func _reroute_live_enemies() -> void:
+	for e in enemies:
+		if not is_instance_valid(e) or e.hp <= 0.0:
+			continue
+		var key: String = e.route_key
+		var pts: Array[Vector3] = path_manager.route_world_points(key)
+		if pts.is_empty():
+			key = path_manager.get_active_route()
+			pts = path_manager.route_world_points(key)
+			if pts.is_empty():
+				pts = path_manager.get_points()
+		e.route_key = key
+		e.reroute(pts)
+
+# V0.4.5：确认地形改动后，按新正式路线重算全部平台×三种塔的覆盖缓存。
+func _recompute_coverage_cache() -> void:
+	var path: Array = path_manager.get_current_cells()
+	coverage_cache.clear()
+	for t in C.TOWERS:
+		coverage_cache[t] = path_manager.coverage_all(String(t), path)
+	# 若此时正处于建造预览，强制下一帧按新路线刷新覆盖显示
+	if ui.selected_build_type() != "":
+		_preview_type = ""
 
 # 敌人通过该格的轴向：左右邻格可通行 = 沿 X 通过 → 墙体需横跨 Z（旋转 90°）
 func _wall_along_x(cell: Vector2i) -> bool:

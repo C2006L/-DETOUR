@@ -104,11 +104,18 @@ func _reset_data() -> void:
 		if c:
 			c.terrain = TerrainType.OBSTACLE
 
-	# 原始路线（完整格子）
-	for v in expand_poly_path(C.PATH_CELLS):
-		var c: GridCell = cells[v]
-		c.terrain = TerrainType.ROAD
-		c.passable = true
+	# 三条分支 + 公共路段（完整格子），全部标记为道路
+	for v in C.COMMON_ENTRY_CELLS:
+		cells[v].terrain = TerrainType.ROAD
+		cells[v].passable = true
+	for v in C.COMMON_EXIT_CELLS:
+		cells[v].terrain = TerrainType.ROAD
+		cells[v].passable = true
+	for route_key in C.ROUTES:
+		for v in C.ROUTES[route_key]:
+			var c: GridCell = cells[v]
+			c.terrain = TerrainType.ROAD
+			c.passable = true
 
 	# 炮塔平台：覆盖掉障碍/地面，但不可通行
 	for i in range(C.BUILD_CELLS.size()):
@@ -119,6 +126,8 @@ func _reset_data() -> void:
 		c.buildable_wall = false
 
 	# 可拆废墟：占据格、不可通行
+	# R1/R2 位于中线必经点：拆除后仍需"双拆才整体开放"（见 mid_route_open）
+	# R3/R4 位于路线外：拆除后开放为炮塔可部署格（改善视野/部署空间），不改变路线
 	for i in range(C.RUBBLE_CELLS.size()):
 		var c: GridCell = cells[C.RUBBLE_CELLS[i]]
 		c.terrain = TerrainType.RUBBLE
@@ -126,24 +135,12 @@ func _reset_data() -> void:
 		c.removable_rubble = true
 		c.rubble_index = i
 
-	# 中央横廊空格：设计为 R1(6,7) 与 R2(11,7) 全部拆除后才【整体开放】。
-	# 因为左横廊 (4,7)(5,7)(7,7) 各自直接连着主路 (3,7)/(8,7)，若初始就 passable，
-	# 单独拆掉 (6,7) 便会形成捷径（实测 37→29），违背"两处共同打通"的设计。
-	# 因此横廊格初始 passable=false，只有 _central_corridor_open() 成立才整体开放。
-	for v in C.CORRIDOR_LEFT_CELLS:
+	# 中线两处废墟隔断：初始设回不可通行（上面路线展开曾把它们设为 ROAD）。
+	# 只有 R1+R2 双拆后，这两个格及其中线专属段才开放。
+	for v in C.MID_GATE_CELLS:
 		var c: GridCell = cells[v]
-		if not c.removable_rubble:
-			c.terrain = TerrainType.CORRIDOR
-			c.passable = false
-	for v in C.CORRIDOR_RIGHT_CELLS:
-		var c: GridCell = cells[v]
-		if not c.removable_rubble:
-			c.terrain = TerrainType.CORRIDOR
-			c.passable = false
-	for v in C.CORRIDOR_SIDE_CELLS:
-		var c: GridCell = cells[v]
-		if not c.removable_rubble:
-			c.terrain = TerrainType.CORRIDOR
+		c.terrain = TerrainType.RUBBLE
+		c.passable = false
 
 	# 入口 / 核心
 	var entry: GridCell = cells[C.ENTRY_CELL]
@@ -153,7 +150,7 @@ func _reset_data() -> void:
 	core.terrain = TerrainType.CORE
 	core.passable = true
 
-	# 战术墙位白名单：只允许在已有道路/横廊格建墙
+	# 战术墙位白名单：只允许在已有道路格建墙
 	for v in C.TACTICAL_WALL_CELLS:
 		var c: GridCell = cells.get(v) as GridCell
 		if c == null:
@@ -225,11 +222,15 @@ func cleared_rubble_count() -> int:
 # ------------------------------------------------------------
 # 地形变更：只改数据，视觉更新由调用方负责
 # ------------------------------------------------------------
-# 中央横廊是否整体开放：R1(6,7) 与 R2(11,7) 都必须已拆。
-func central_corridor_open() -> bool:
-	var r1: GridCell = cells.get(C.RUBBLE_CELLS[0]) as GridCell
-	var r2: GridCell = cells.get(C.RUBBLE_CELLS[1]) as GridCell
+# 中线是否开放：R1(8,7) 与 R2(13,7) 都必须已拆（双拆才开放，单拆不改路线）。
+func mid_route_open() -> bool:
+	var r1: GridCell = cells.get(C.R1_CELL) as GridCell
+	var r2: GridCell = cells.get(C.R2_CELL) as GridCell
 	return r1 != null and r2 != null and not r1.removable_rubble and not r2.removable_rubble
+
+# 兼容旧接口名
+func central_corridor_open() -> bool:
+	return mid_route_open()
 
 func clear_rubble(cell: Vector2i) -> bool:
 	var c := get_cell(cell)
@@ -237,22 +238,18 @@ func clear_rubble(cell: Vector2i) -> bool:
 		return false
 	c.removable_rubble = false
 	c.terrain = TerrainType.CORRIDOR
-	# 侧边废墟 (16,11) 是独立经济点，拆除后自身可通行即可（不接主路线）。
-	if cell == C.RUBBLE_CELLS[2]:
-		c.passable = true
+	# 战术障碍 R3(7,5)/R4(14,9)：路线外，拆除后开放为可部署格，敌人路线不变。
+	if cell == C.R3_CELL or cell == C.R4_CELL:
+		c.passable = false          # 仍不是道路（不改变敌人路线）
+		c.buildable_tower = true    # 开放新的炮塔部署/视野
 		return true
-	# 中央横廊两处：仅当两处都拆除才整体开放；单拆时该格保持关闭，路线不变。
-	c.passable = central_corridor_open()
-	if c.passable:
-		for v in C.CORRIDOR_LEFT_CELLS:
-			var lc: GridCell = cells[v]
-			# 已建战术墙的格子保持不可通行，避免拆第二处废墟时把墙"冲开"
-			if not lc.removable_rubble and lc.terrain != TerrainType.WALL:
-				lc.passable = true
-		for v in C.CORRIDOR_RIGHT_CELLS:
-			var rc: GridCell = cells[v]
-			if not rc.removable_rubble and rc.terrain != TerrainType.WALL:
-				rc.passable = true
+	# 中线两处废墟：仅当 R1+R2 都拆除才整体开放；单拆时保持关闭，路线不变。
+	if mid_route_open():
+		for v in C.MID_GATE_CELLS:
+			var g: GridCell = cells[v]
+			if g.terrain != TerrainType.WALL:
+				g.terrain = TerrainType.ROAD
+				g.passable = true
 	return true
 
 func place_wall(cell: Vector2i) -> bool:

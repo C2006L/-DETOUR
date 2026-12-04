@@ -38,6 +38,10 @@ var _hover_marker: Node3D = null
 var _hover_marker_mat: StandardMaterial3D = null
 var _current_cells: Array[Vector2i] = []
 
+# V0.4.5 建造覆盖高亮：被选中炮塔射程覆盖的路线格标记
+var _coverage_root: Node3D = null
+var _coverage_mat: StandardMaterial3D = null
+
 var _t := 0.0
 var _core_ring_lo: Node3D
 var _core_ring_hi: Node3D
@@ -406,6 +410,46 @@ func hide_hover_cell() -> void:
 		_hover_marker.visible = false
 
 # ------------------------------------------------------------
+# V0.4.5 建造覆盖高亮：在给定路线格下标处放置发光标记。
+# 仅视觉，不参与任何判定；零覆盖时调用方传空数组即可清除。
+# ------------------------------------------------------------
+func show_coverage(cell_indices: Array, tint: Color) -> void:
+	if _coverage_root == null:
+		_coverage_root = Node3D.new()
+		_coverage_root.name = "CoverageHighlight"
+		_coverage_mat = StandardMaterial3D.new()
+		_coverage_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_coverage_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_coverage_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.62)
+		_coverage_mat.emission_enabled = true
+		_coverage_mat.emission = tint
+		_coverage_mat.emission_energy_multiplier = 0.35
+		world_root.add_child(_coverage_root)
+	_clear_children(_coverage_root)
+	if _coverage_mat != null:
+		_coverage_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.62)
+		_coverage_mat.emission = tint
+	for idx in cell_indices:
+		var i: int = int(idx)
+		if i < 0 or i >= _current_cells.size():
+			continue
+		var c: Vector2i = _current_cells[i]
+		var w := C.grid_to_world(c.x, c.y, 0)
+		var dot := VF.pcyl(_coverage_root, "CovNode", 0.16, 0.022,
+			Vector3(w.x, 0.175, w.z), "glass", tint, 1.2, 8)
+		dot.material_override = _coverage_mat
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_coverage_root.visible = true
+
+func clear_coverage() -> void:
+	if is_instance_valid(_coverage_root):
+		_clear_children(_coverage_root)
+		_coverage_root.visible = false
+
+func coverage_node_count() -> int:
+	return _coverage_root.get_child_count() if is_instance_valid(_coverage_root) else 0
+
+# ------------------------------------------------------------
 static func _height_at(gx: int, gy: int) -> float:
 	var outer := gx <= 0 or gy <= 0 or gx >= C.GRID_W - 1 or gy >= C.GRID_H - 1
 	if outer:
@@ -522,7 +566,23 @@ func _build_roads() -> void:
 	var roads := Node3D.new()
 	roads.name = "Roads"
 	world_root.add_child(roads)
-	var pts := path_manager.get_points()
+	# V0.5：三条分支全部铺装（含公共入口/终点），让玩家一眼看清所有可走路线。
+	# 中线 R1/R2 未拆时由 refresh_corridor_roads 补铺，这里只铺常驻的北/南与公共段。
+	var route_defs: Array = []
+	# 公共段 + 北线
+	route_defs.append(_route_pts(C.COMMON_ENTRY_CELLS) + _route_pts(C.NORTH_ROUTE).slice(1) + _route_pts(C.COMMON_EXIT_CELLS).slice(1))
+	# 公共段 + 南线
+	route_defs.append(_route_pts(C.COMMON_ENTRY_CELLS) + _route_pts(C.SOUTH_ROUTE).slice(1) + _route_pts(C.COMMON_EXIT_CELLS).slice(1))
+	for ri in range(route_defs.size()):
+		_build_road_path(roads, route_defs[ri], ri)
+
+static func _route_pts(cells: Array) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for c in cells:
+		out.append(C.grid_to_world(c.x, c.y, C.ROAD_Y + 0.30))
+	return out
+
+func _build_road_path(roads: Node3D, pts: Array[Vector3], ri: int) -> void:
 	# 浅灰混凝土（相对深色地面形成对比），比 V0.2 更中性
 	var concrete := Color(0.56, 0.55, 0.52)
 	var concrete_alt := Color(0.49, 0.48, 0.46)
@@ -754,15 +814,17 @@ func _build_decor() -> void:
 		decor.add_child(k)
 
 	# 灌木与碎石堆（避开道路与功能格）
+	# V0.5：避开三分支路线格（原 (10,6)(16,7) 压在中线上，改到邻近空地）
 	var shrubs := [Vector2i(2, 4), Vector2i(4, 9), Vector2i(9, 5), Vector2i(12, 3),
-		Vector2i(14, 9), Vector2i(18, 9), Vector2i(6, 2), Vector2i(10, 6), Vector2i(16, 7)]
+		Vector2i(14, 9), Vector2i(18, 9), Vector2i(6, 2), Vector2i(11, 3), Vector2i(15, 7)]
 	for i in range(shrubs.size()):
 		var c: Vector2i = shrubs[i]
 		var s := DP.build_shrub(i)
 		s.position = C.grid_to_world(c.x, c.y, 0.24)
 		decor.add_child(s)
-	var rocks := [Vector2i(2, 8), Vector2i(5, 10), Vector2i(12, 12), Vector2i(18, 3),
-		Vector2i(10, 4), Vector2i(15, 6), Vector2i(4, 6), Vector2i(17, 8)]
+	# V0.5：避开路线格（原 (5,10)(10,4)(17,8) 压在南/北/终点段上）
+	var rocks := [Vector2i(2, 8), Vector2i(4, 10), Vector2i(12, 12), Vector2i(18, 3),
+		Vector2i(9, 4), Vector2i(15, 6), Vector2i(4, 6), Vector2i(17, 7)]
 	for i in range(rocks.size()):
 		var c: Vector2i = rocks[i]
 		var r := DP.build_rocks(i)
@@ -818,7 +880,7 @@ func _build_lighting() -> void:
 	main_camera = Camera3D.new()
 	main_camera.name = "IsoCamera"
 	main_camera.projection = 1  # 正交投影 (Perspective=0, Orthogonal=1, Frustum=2)
-	main_camera.size = 18.8
+	main_camera.size = 23.0  # V0.5：22×16 地图（原 20×14 用 18.8），放大以完整取景
 	var center := C.grid_to_world((C.GRID_W - 1) * 0.5, (C.GRID_H - 1) * 0.5, 0.6)
 	# 视线目标略向屏幕下方偏移，使地图整体在画面中上移，避开底部建造栏
 	var look_target := center + Vector3(1.0, 0.0, 1.0)

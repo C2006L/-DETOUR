@@ -1,0 +1,5 @@
+INIT routes N=true M=false S=true
+MID open=true len=24
+ACTIVE route=south
+HIGH P0=true note=⚠ 当前路线下此平台零覆盖：建塔后几乎打不到敌人！建议改选其他平台或先规划地形。
+PICK top menu=true slot=0

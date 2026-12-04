@@ -1,0 +1,10 @@
+INIT gold=300 mode=0
+BUILD mode=cannon
+BUILD slot8=true gold=849
+PICK base: visible=true slot=8 -> PASS
+PICK armor: visible=true slot=8 -> PASS
+PICK top: visible=true slot=8 -> PASS
+PICK barrel: visible=true slot=8 -> PASS
+LAYOUT B len=23
+COVERAGE panel=true detail=真实射程 4.5 格   ·   有效覆盖 0 / 24 路线格 warn=⚠ 当前路线下此平台零覆盖：建塔后几乎打不到敌人！建议改选其他平台或先规划地形。
+TERRAIN panel=true

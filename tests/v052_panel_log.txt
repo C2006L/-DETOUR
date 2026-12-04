@@ -1,0 +1,18 @@
+mode=2
+R1 hint: ▸ 中线需双拆 · 尚缺另一处废墟 (13,7)
+PASS | R1 面板提示「中线需双拆·尚缺另一处(13,7)」  | ▸ 中线需双拆 · 尚缺另一处废墟 (13,7)
+PASS | R1 不误显示为战术障碍
+SHOT 12_panel_R1_mid_gated
+R2 hint: ✦ 开放新路线：中线·中央废墟广场
+PASS | R2 面板提到中线  | ✦ 开放新路线：中线·中央废墟广场
+SHOT 13_panel_R2_before_open
+R3 hint: ▸ 战术障碍 · 拆除后开放该格炮塔部署空间，不改变敌人路线
+PASS | R3 面板提示「开放部署空间·不改变敌人路线」  | ▸ 战术障碍 · 拆除后开放该格炮塔部署空间，不改变敌人路线
+PASS | R3 不误显示为中线双拆
+SHOT 14_panel_R3_tactical
+R4 hint: ▸ 战术障碍 · 拆除后开放该格炮塔部署空间，不改变敌人路线
+PASS | R4 面板提示部署空间  | ▸ 战术障碍 · 拆除后开放该格炮塔部署空间，不改变敌人路线
+SHOT 15_panel_R4_tactical
+panel height=224
+PASS | 面板高度足够容纳文案与按钮  | h=224
+RESULT PASS=7 FAIL=0
