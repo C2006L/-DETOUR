@@ -1,0 +1,85 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+=== DETOUR V0.5.3 TOWER AUDIT ===
+--- T1 三路线覆盖（单塔隔离） ---
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+  PASS  T1 north线被 slot0 机枪塔覆盖  | shots=8 hits=7
+  PASS  T1 north线无安全网兜底  | stall=0
+  PASS  T1 north线目标锁定稳定  | sw=1/300f
+  PASS  T1 north线无持续转头不开火  | 最长待发=8帧
+  PASS  T1 mid线被 slot3 机枪塔覆盖  | shots=14 hits=13
+  PASS  T1 mid线无安全网兜底  | stall=0
+  PASS  T1 mid线目标锁定稳定  | sw=2/300f
+  PASS  T1 mid线无持续转头不开火  | 最长待发=6帧
+  PASS  T1 south线被 slot4 机枪塔覆盖  | shots=16 hits=14
+  PASS  T1 south线无安全网兜底  | stall=0
+  PASS  T1 south线目标锁定稳定  | sw=1/300f
+  PASS  T1 south线无持续转头不开火  | 最长待发=5帧
+--- T1b 三塔三线同时作战 ---
+  PASS  T1b 九敌人同时存在  | enemies=9
+  PASS  T1b 三塔各自都在开火（互不阻塞）  | slot0=10 slot3=15 slot4=15 
+--- T2 炮口方向 vs 弹道方向 ---
+  PASS  T2 开火生成子弹  | 
+  PASS  T2 子弹确实在飞行  | d=0.381
+  PASS  T2 炮口朝向与弹道夹角 < 3°  | angle=0.00°
+  PASS  T2 弹道指向当前目标  | angle=0.00°
+  PASS  T2 子弹从炮口位置生成  | muzzle_y=1.50 proj_y=1.50
+--- T3 子弹追踪移动目标 ---
+  PASS  T3 生成追踪弹  | 
+  PASS  T3 追踪弹命中移动目标  | hp 40.0 -> 12.0
+  PASS  T3 飞行全程紧跟目标（非直线飞走）  | samples=10 最大偏离=11.5°
+--- T4 射程边界精度 ---
+  PASS  T4 普通平台射程 4.5（未被意外加成）  | range=4.50
+  PASS  T4 距 4.49 判定在射程内  | 
+  PASS  T4 距 4.51 判定在射程外  | 
+  PASS  T4 斜向 4.53 判定超程（径向而非轴向）  | 
+  PASS  T4 高度差不影响平面射程判定  | 
+  PASS  T4 高地塔射程 5.1（+0.6 生效）  | range=5.10 high_ground=true
+--- T5 升级与出售 ---
+  PASS  T5 初始等级 Lv1  | 
+  PASS  T5 Lv1→Lv2 费用 90  | cost=90
+  PASS  T5 升到 Lv2 扣费正确  | lv=2 gold 4850->4760
+  PASS  T5 Lv2→Lv3 费用 150  | cost=150
+  PASS  T5 升到 Lv3  | 
+  PASS  T5 满级后升级费用 -1  | 
+  PASS  T5 满级再升级不扣钱  | gold=4610
+  PASS  T5 Lv3 伤害倍率 2.0×  | 
+  PASS  T5 出售后塔被移除  | 
+  PASS  T5 出售返还 invested×0.6  | invested=390 返还=234
+  PASS  T5 出售后平台占用已释放  | 
+--- T6 炮塔部位拾取 ---
+  PASS  T6 机枪塔 底座可选中  | screen=(601,532)
+  PASS  T6 机枪塔 主体可选中  | screen=(601,505)
+  PASS  T6 机枪塔 顶部可选中  | screen=(601,471)
+  PASS  T6 机枪塔 炮管部位可选中  | screen=(634,480)
+  PASS  T6 重炮塔 底座可选中  | screen=(640,669)
+  PASS  T6 重炮塔 主体可选中  | screen=(640,642)
+  PASS  T6 重炮塔 顶部可选中  | screen=(640,608)
+  PASS  T6 重炮塔 炮管部位可选中  | screen=(673,617)
+  PASS  T6 电磁塔 底座可选中  | screen=(443,532)
+  PASS  T6 电磁塔 主体可选中  | screen=(443,505)
+  PASS  T6 电磁塔 顶部可选中  | screen=(443,471)
+  PASS  T6 电磁塔 炮管部位可选中  | screen=(477,480)
+--- T7 静止靶持续开火（三塔节奏） ---
+  PASS  T7 机枪塔 5 秒开火次数接近理论值  | shots=19 理论≈20 interval=0.25
+  PASS  T7 机枪塔 无持续转头不开火  | 最长待发=4帧
+  PASS  T7 机枪塔 未触发安全网  | stall=0
+  PASS  T7 机枪塔 实际命中  | hits=19 dmg=95.0
+  PASS  T7 重炮塔 5 秒开火次数接近理论值  | shots=3 理论≈3 interval=2.00
+  PASS  T7 重炮塔 无持续转头不开火  | 最长待发=4帧
+  PASS  T7 重炮塔 未触发安全网  | stall=0
+  PASS  T7 重炮塔 实际命中  | hits=3 dmg=84.0
+  PASS  T7 电磁塔 5 秒开火次数接近理论值  | shots=6 理论≈6 interval=0.80
+  PASS  T7 电磁塔 无持续转头不开火  | 最长待发=0帧
+  PASS  T7 电磁塔 未触发安全网  | stall=0
+  PASS  T7 电磁塔 实际命中  | hits=6 dmg=18.0
+
+=== TOWER DATA TABLE ===
+  DATA minigun route=north  shots=8   hits=7   dmg=35.0    sw=1  stall=0  maxerr=1.382 avgss=0.000 maxWait=8
+  DATA minigun route=mid    shots=14  hits=13  dmg=65.0    sw=2  stall=0  maxerr=1.516 avgss=0.000 maxWait=6
+  DATA minigun route=south  shots=16  hits=14  dmg=70.0    sw=1  stall=0  maxerr=1.660 avgss=0.000 maxWait=5
+  DATA minigun route=static shots=19  hits=19  dmg=95.0    sw=0  stall=0  maxerr=0.540 avgss=0.000 maxWait=4
+  DATA cannon  route=static shots=3   hits=3   dmg=84.0    sw=0  stall=0  maxerr=0.540 avgss=0.000 maxWait=4
+  DATA tesla   route=static shots=6   hits=6   dmg=18.0    sw=0  stall=0  maxerr=0.000 avgss=0.000 maxWait=0
+
+T053 PASS=63 FAIL=0

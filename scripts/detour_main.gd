@@ -6,6 +6,8 @@ const C = preload("res://scripts/detour_config.gd")
 var world: DetourWorld
 var path_manager: PathManager
 var ui: DetourUI
+# V0.6.1 基地守护者：纯视觉，单一实例，不参与战斗/寻路/拾取。
+var guardian: HazardGuardian = null
 
 var gold: int = C.START_GOLD
 var core_hp: int = C.CORE_HP
@@ -68,6 +70,13 @@ func _ready() -> void:
 	# 暂停时冻结核心脉动/灯光动画：渲染照常，仅动画时间停止，恢复后无跳变
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	world.build(path_manager)
+
+	# V0.6.1：基地守护者放在核心西北侧空地 (20,6)，避开全部建造平台、
+	# 敌人三路线、静态障碍与核心视线；无碰撞体，不影响射线拾取与寻路。
+	guardian = HazardGuardian.new()
+	guardian.name = "HazardGuardian"
+	world.world_root.add_child(guardian)
+	guardian.position = C.grid_to_world(20, 6, 0.24)
 
 	ui = DetourUI.new()
 	ui.name = "UI"
@@ -261,6 +270,8 @@ func _on_enemy_reached_core(enemy: DetourEnemy) -> void:
 	core_hp -= enemy.core_damage
 	leaked += 1
 	_core_pulse = 0.5
+	if guardian != null and is_instance_valid(guardian):
+		guardian.on_core_hit()
 	spawn_explosion(enemy.global_position, false)
 	enemies.erase(enemy)
 	enemy.queue_free()
@@ -524,12 +535,18 @@ func _update_build_preview() -> void:
 	build_preview.visible = true
 	build_preview.global_position = pad.global_position + Vector3(0, 0.14, 0)
 	var cfg: Dictionary = C.TOWERS[type]
+	var pad_cell: Vector2i = C.BUILD_CELLS[slot]
+	var on_high := PathManager.is_high_ground(pad_cell)
+	# V0.5.3 修复：预览射程环/覆盖/面板数值统一用【实际生效射程】。
+	# 旧版这三处都用表内基础射程，而高地平台建塔后 range 会 +0.6，
+	# 导致面板同时显示"真实射程 4.5"和"高地制高点：射程 +0.6"，自相矛盾。
+	var eff_range: float = float(cfg["range"]) + (C.HIGH_GROUND_RANGE_BONUS if on_high else 0.0)
 	var affordable := gold >= int(cfg["cost"])
 	var tint: Color = C.C_CYAN if affordable else C.C_RED
 	if build_preview_mat != null:
 		build_preview_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.34)
 	if is_instance_valid(build_preview_ring):
-		build_preview_ring.scale = Vector3.ONE * float(cfg["range"])
+		build_preview_ring.scale = Vector3.ONE * eff_range
 		var rm := build_preview_ring.material_override as StandardMaterial3D
 		if rm != null:
 			rm.albedo_color = Color(tint.r, tint.g, tint.b, 0.55)
@@ -538,18 +555,17 @@ func _update_build_preview() -> void:
 
 	# V0.4.5：用正式路线 + 真实塔位 + XZ 平面距离 + 各塔真实射程计算覆盖。
 	# 不修改任何寻路/数值；高亮仅视觉，覆盖不足/零覆盖如实提示，不禁止建造。
-	var pad_cell: Vector2i = C.BUILD_CELLS[slot]
-	var cov := path_manager.coverage_for(type, pad_cell, path_manager.get_current_cells())
+	var cov := path_manager.coverage_for(type, pad_cell, path_manager.get_current_cells(), eff_range)
 	var covered: int = int(cov["count"])
 	var total: int = int(cov["total"])
 	world.show_coverage(cov["cells"], tint)
 	# V0.5.1 战术价值提示：高地平台标注加成；活跃分支标注路线定位
 	var tactical := ""
-	if PathManager.is_high_ground(pad_cell):
+	if on_high:
 		tactical = "◆ 高地制高点：射程 +%.1f" % C.HIGH_GROUND_RANGE_BONUS
 		if type == "cannon":
 			tactical += " · 爆炸 +%.2f" % C.HIGH_GROUND_SPLASH_BONUS
-	ui.show_build_info(String(cfg["name"]), float(cfg["range"]), covered, total,
+	ui.show_build_info(String(cfg["name"]), eff_range, covered, total,
 		pad_cell, covered == 0, tactical)
 
 # ============================================================
@@ -1232,6 +1248,8 @@ func _show_toast(text: String) -> void:
 
 func _end_game(victory: bool) -> void:
 	game_over = true
+	if guardian != null and is_instance_valid(guardian):
+		guardian.set_outcome(victory)
 	wave_active = false
 	ui.build_input_enabled = false
 	ui.clear_build_selection()

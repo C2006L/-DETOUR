@@ -1,0 +1,12 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+=== DETOUR V0.5.3 TOWER DPS ===
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+  DPS minigun targets=1 shots=37  total=190.0    dps=19.00  每发有效伤害=5.14  命中目标数=1 理论单体dps=20.00
+  DPS cannon  targets=1 shots=4   total=140.0    dps=14.00  每发有效伤害=35.00 命中目标数=1 理论单体dps=14.00
+  DPS tesla   targets=1 shots=12  total=36.0     dps=3.60   每发有效伤害=3.00  命中目标数=1 理论单体dps=3.75
+  DPS minigun targets=6 shots=37  total=190.0    dps=19.00  每发有效伤害=5.14  命中目标数=1 理论单体dps=20.00
+  DPS cannon  targets=6 shots=4   total=700.0    dps=70.00  每发有效伤害=175.00 命中目标数=5 理论单体dps=14.00
+  DPS tesla   targets=6 shots=12  total=216.0    dps=21.60  每发有效伤害=18.00 命中目标数=6 理论单体dps=3.75
+
+DPS53 PASS=0 FAIL=0

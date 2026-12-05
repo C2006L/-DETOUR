@@ -1,0 +1,32 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+=== DETOUR V0.5.3 PERFORMANCE ===
+--- P1 12 塔 / 60 敌人压力 ---
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+  PASS  P1 12 座炮塔全部建成  | towers=12
+  PASS  P1 60 个敌人同时存在  | enemies=60
+  PASS  P1 平均帧耗时 < 33ms（30fps 预算）  | avg=2.04ms max=4.15ms
+  PASS  P1 12 塔同时开火  | shots 0->135
+  PASS  P1 压力下敌人仍在场  | enemies=60
+  INFO  P1 结束: enemies=60 存活塔=12 总节点=5906
+--- P2 特效回收 / 节点泄漏 ---
+  INFO  空场=2242 建塔后=3290 出兵后=4644 采样(每300帧)=4577 4565 4568 4560 4589 4565 
+  PASS  P2 固定人口持续交火 1800 帧节点数稳定  | 首=4577 末=4565 净增=-12
+  PASS  P2 敌人数量全程稳定  | enemies=30
+  PASS  P2 清空敌人后节点显著回落（特效已回收）  | 出兵后=4644 清空后=3194 空场基准=3290
+  PASS  P2 清空后节点数回到建塔后基准（无泄漏）  | clear=3194 建塔后=3290 差=-96
+--- P3 暂停逻辑隔离 ---
+  PASS  P3 暂停前已进入交战  | shots=6
+  PASS  P3 暂停期间炮塔不开火  | shots 6->6
+  PASS  P3 暂停期间敌人不移动  | 位移=0.0000
+  PASS  P3 暂停期间准备计时不推进  | prep 28.47->28.47
+  PASS  P3 暂停期间不产生持续增长的节点  | nodes 2350->2347
+  PASS  P3 恢复后炮塔继续开火  | shots 6->10
+--- P4 倍速逻辑一致性 ---
+  INFO  1x: elapsed=2.000s dist=4.76 shots=7
+  INFO  2x: elapsed=3.983s dist=9.12 shots=11
+  PASS  P4 逻辑时间按 2× 推进  | 比值=1.992
+  PASS  P4 敌人移动与逻辑时间同步缩放  | 移动比值=1.916 vs 逻辑比值=1.992
+  PASS  P4 开火节奏与逻辑时间同步缩放  | 开火比值=1.571 vs 逻辑比值=1.992
+
+PERF53 PASS=18 FAIL=0

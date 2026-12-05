@@ -1,0 +1,130 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 - Build 31.0.101.5333 - Compatibility - Using Device: Intel - Intel(R) Iris(R) Xe Graphics
+
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+UI53 | RES 1280x720 viewport=1280x720 win=(1280, 720)
+UI53 | ===== SUITE 1280x720 =====
+UI53 | PASS | [1280x720] HUD 金币准确  | hud=777
+UI53 | PASS | [1280x720] HUD 核心准确  | hud=6 / 10
+UI53 | PASS | [1280x720] HUD 波次准确  | hud=5 / 16
+UI53 | PASS | [1280x720] HUD 状态文案准确  | status=准备中 99998s
+UI53 | PASS | [1280x720] HUD 面板完整位于视口内  | rect=[P: (14.0, 12.0), S: (1252.0, 76.0)] vp=[P: (0.0, 0.0), S: (1280.0, 720.0)]
+UI53 | SHOT 01_hud_1280x720
+UI53 | PASS | [1280x720] 底部按钮/卡片全部在视口内  | all inside
+UI53 | PASS | [1280x720] 按钮文字未被裁切  | no clipping
+UI53 | PASS | [1280x720] 三张炮塔卡片互不重叠
+UI53 | SHOT 02_bottom_bar_1280x720
+UI53 | PASS | [1280x720] 建造预览幽灵模型可见
+UI53 | PASS | [1280x720] 预览射程环存在
+UI53 | PASS | [1280x720] 预览射程环半径 = 重炮射程  | ring=6.00 expect=6.00
+UI53 | PASS | [1280x720] 建造信息面板可见
+UI53 | SHOT 03_build_preview_1280x720
+UI53 | PASS | [1280x720] 点击炮塔打开升级面板
+UI53 | PASS | [1280x720] 选中后射程圈可见
+UI53 | PASS | [1280x720] 射程圈半径 = 实际射程  | ring=4.50 tower=4.50
+UI53 | SHOT 04_range_ring_1280x720
+UI53 | 高台悬停诊断: type=minigun ground_cell=(8, 3) pad=0
+UI53 | SHOT 04b_highground_range_1280x720
+UI53 | 高台射程: 预览环=5.10 实际=5.10 差=0.00
+UI53 | PASS | [1280x720] 高地平台预览射程环与实际射程一致  | 预览=5.10 实际=5.10 偏差=0.00 格
+UI53 | PASS | [1280x720] 图例面板可见
+UI53 | PASS | [1280x720] 图例说明可拆除标识  | legend=图例  ▣ 亮黄方框 = 可拆除废墟（+20 金） /        ▢ 灰白设施/桶箱 = 固定障碍（不可拆）
+UI53 | PASS | [1280x720] 悬停可拆废墟显示明确文字  | status=可拆除废墟 · 点击选中（拆除 +20 金）
+UI53 | PASS | [1280x720] 悬停固定障碍不提示可拆  | status=准备中 99998s
+UI53 | SHOT 05_rubble_identify_1280x720
+UI53 | PASS | [1280x720] 点击废墟弹出拆除确认面板
+UI53 | PASS | [1280x720] 鼠标移到确认按钮上，面板仍保持显示（原 Bug 核心）
+UI53 | PASS | [1280x720] 选中格未被鼠标移动改变  | selected=(8, 7)
+UI53 | SHOT 06_demolish_panel_1280x720
+UI53 | PASS | [1280x720] 确认后面板关闭
+UI53 | PASS | [1280x720] 确认拆除到账 +20 金  | gold 5000->5020
+UI53 | PASS | [1280x720] 拆除后选中状态已清空  | selected=(-1, -1)
+UI53 | PASS | [1280x720] 点击电磁塔打开面板
+UI53 | PASS | [1280x720] 面板标题显示塔名与等级  | title=电磁塔  Lv.1 · 减速控场
+UI53 | PASS | [1280x720] 鼠标移入面板后面板保持显示
+UI53 | PASS | [1280x720] 选中塔未被改变  | slot=10
+UI53 | SHOT 07_tower_menu_1280x720
+UI53 | PASS | [1280x720] 面板升级生效 Lv2  | lv=2
+UI53 | PASS | [1280x720] 升级扣费  | gold 4880->4790
+UI53 | PASS | [1280x720] 面板出售后塔被移除
+UI53 | PASS | [1280x720] 出售返还金币  | gold 4790->4916
+UI53 | PASS | [1280x720] 建墙与炮塔模式不共存  | terrain=0 type=minigun
+UI53 | PASS | [1280x720] 后选者（炮塔）生效、建墙已退出  | terrain=0 type=minigun
+UI53 | PASS | [1280x720] 无双重预览叠加  | ghost=false terrain=0
+UI53 | SHOT 08_mode_conflict_1280x720
+UI53 | PASS | [1280x720] 关键地图点未被 UI 遮挡  | 入口/分流/汇流/核心均可见
+UI53 | PASS | [1280x720] 12 个建造平台均未被 UI 遮挡  | 被遮挡=0
+UI53 | SHOT 09_occlusion_1280x720
+UI53 | RES 1920x1080 viewport=1280x720 win=(1920, 1080)
+UI53 | ===== SUITE 1920x1080 (仅布局/渲染, 合成输入不可靠) =====
+UI53 | PASS | [1920x1080] HUD 金币准确  | hud=777
+UI53 | PASS | [1920x1080] HUD 核心准确  | hud=6 / 10
+UI53 | PASS | [1920x1080] HUD 波次准确  | hud=5 / 16
+UI53 | PASS | [1920x1080] HUD 状态文案准确  | status=准备中 99998s
+UI53 | PASS | [1920x1080] HUD 面板完整位于视口内  | rect=[P: (14.0, 12.0), S: (1252.0, 76.0)] vp=[P: (0.0, 0.0), S: (1280.0, 720.0)]
+UI53 | SHOT 01_hud_1920x1080
+UI53 | PASS | [1920x1080] 底部按钮/卡片全部在视口内  | all inside
+UI53 | PASS | [1920x1080] 按钮文字未被裁切  | no clipping
+UI53 | PASS | [1920x1080] 三张炮塔卡片互不重叠
+UI53 | SHOT 02_bottom_bar_1920x1080
+UI53 | PASS | [1920x1080] 图例面板可见
+UI53 | PASS | [1920x1080] 图例面板完整位于视口内  | rect=[P: (16.0, 576.0), S: (290.0, 57.0)]
+UI53 | PASS | [1920x1080] 图例说明可拆除标识
+UI53 | SHOT 05_legend_1920x1080
+UI53 | PASS | [1920x1080] 关键地图点未被 UI 遮挡  | 入口/分流/汇流/核心均可见
+UI53 | PASS | [1920x1080] 12 个建造平台均未被 UI 遮挡  | 被遮挡=0
+UI53 | SHOT 09_occlusion_1920x1080
+UI53 | RES 1920x1080n viewport=1920x1080 win=(1920, 1080)
+UI53 | ===== SUITE 1920x1080n =====
+UI53 | PASS | [1920x1080n] HUD 金币准确  | hud=777
+UI53 | PASS | [1920x1080n] HUD 核心准确  | hud=6 / 10
+UI53 | PASS | [1920x1080n] HUD 波次准确  | hud=5 / 16
+UI53 | PASS | [1920x1080n] HUD 状态文案准确  | status=准备中 99998s
+UI53 | PASS | [1920x1080n] HUD 面板完整位于视口内  | rect=[P: (14.0, 12.0), S: (1892.0, 76.0)] vp=[P: (0.0, 0.0), S: (1920.0, 1080.0)]
+UI53 | SHOT 01_hud_1920x1080n
+UI53 | PASS | [1920x1080n] 底部按钮/卡片全部在视口内  | all inside
+UI53 | PASS | [1920x1080n] 按钮文字未被裁切  | no clipping
+UI53 | PASS | [1920x1080n] 三张炮塔卡片互不重叠
+UI53 | SHOT 02_bottom_bar_1920x1080n
+UI53 | PASS | [1920x1080n] 建造预览幽灵模型可见
+UI53 | PASS | [1920x1080n] 预览射程环存在
+UI53 | PASS | [1920x1080n] 预览射程环半径 = 重炮射程  | ring=6.00 expect=6.00
+UI53 | PASS | [1920x1080n] 建造信息面板可见
+UI53 | SHOT 03_build_preview_1920x1080n
+UI53 | PASS | [1920x1080n] 点击炮塔打开升级面板
+UI53 | PASS | [1920x1080n] 选中后射程圈可见
+UI53 | PASS | [1920x1080n] 射程圈半径 = 实际射程  | ring=4.50 tower=4.50
+UI53 | SHOT 04_range_ring_1920x1080n
+UI53 | 高台悬停诊断: type=minigun ground_cell=(8, 3) pad=0
+UI53 | SHOT 04b_highground_range_1920x1080n
+UI53 | 高台射程: 预览环=5.10 实际=5.10 差=0.00
+UI53 | PASS | [1920x1080n] 高地平台预览射程环与实际射程一致  | 预览=5.10 实际=5.10 偏差=0.00 格
+UI53 | PASS | [1920x1080n] 图例面板可见
+UI53 | PASS | [1920x1080n] 图例说明可拆除标识  | legend=图例  ▣ 亮黄方框 = 可拆除废墟（+20 金） /        ▢ 灰白设施/桶箱 = 固定障碍（不可拆）
+UI53 | PASS | [1920x1080n] 悬停可拆废墟显示明确文字  | status=可拆除废墟 · 点击选中（拆除 +20 金）
+UI53 | PASS | [1920x1080n] 悬停固定障碍不提示可拆  | status=准备中 99998s
+UI53 | SHOT 05_rubble_identify_1920x1080n
+UI53 | PASS | [1920x1080n] 点击废墟弹出拆除确认面板
+UI53 | PASS | [1920x1080n] 鼠标移到确认按钮上，面板仍保持显示（原 Bug 核心）
+UI53 | PASS | [1920x1080n] 选中格未被鼠标移动改变  | selected=(8, 7)
+UI53 | SHOT 06_demolish_panel_1920x1080n
+UI53 | PASS | [1920x1080n] 确认后面板关闭
+UI53 | PASS | [1920x1080n] 确认拆除到账 +20 金  | gold 5000->5020
+UI53 | PASS | [1920x1080n] 拆除后选中状态已清空  | selected=(-1, -1)
+UI53 | PASS | [1920x1080n] 点击电磁塔打开面板
+UI53 | PASS | [1920x1080n] 面板标题显示塔名与等级  | title=电磁塔  Lv.1 · 减速控场
+UI53 | PASS | [1920x1080n] 鼠标移入面板后面板保持显示
+UI53 | PASS | [1920x1080n] 选中塔未被改变  | slot=10
+UI53 | SHOT 07_tower_menu_1920x1080n
+UI53 | PASS | [1920x1080n] 面板升级生效 Lv2  | lv=2
+UI53 | PASS | [1920x1080n] 升级扣费  | gold 4880->4790
+UI53 | PASS | [1920x1080n] 面板出售后塔被移除
+UI53 | PASS | [1920x1080n] 出售返还金币  | gold 4790->4916
+UI53 | PASS | [1920x1080n] 建墙与炮塔模式不共存  | terrain=0 type=minigun
+UI53 | PASS | [1920x1080n] 后选者（炮塔）生效、建墙已退出  | terrain=0 type=minigun
+UI53 | PASS | [1920x1080n] 无双重预览叠加  | ghost=false terrain=0
+UI53 | SHOT 08_mode_conflict_1920x1080n
+UI53 | PASS | [1920x1080n] 关键地图点未被 UI 遮挡  | 入口/分流/汇流/核心均可见
+UI53 | PASS | [1920x1080n] 12 个建造平台均未被 UI 遮挡  | 被遮挡=0
+UI53 | SHOT 09_occlusion_1920x1080n
+UI53 | RESULT PASS=91 FAIL=0

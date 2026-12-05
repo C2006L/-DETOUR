@@ -1,0 +1,43 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+=== DETOUR V0.5.3 LAYOUT TEST ===
+
+--- 布局A：北线持续火力(机枪为主) ---
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+  cost=1060 towers=4(min4 ) kills=69 core=0/10 gold=418 wave=6/16 frames=7589 idle=0 leaked=8
+  波次轨迹: W1:core10/gold0/kill0 | W2:core8/gold10/kill6 | W3:core8/gold110/kill16 | W4:core2/gold70/kill26 | W5:core2/gold140/kill44 | W6:core2/gold248/kill58
+    slot0  minigun Lv3 shots=165  存活=true
+    slot6  minigun Lv3 shots=375  存活=true
+    slot7  minigun Lv2 shots=3    存活=true
+    slot11 minigun Lv2 shots=137  存活=true
+
+--- 布局B：中央区域爆发(重炮为主) ---
+  cost=1170 towers=3(can3 ) kills=169 core=0/10 gold=2870 wave=11/16 frames=18629 idle=0 leaked=7
+  波次轨迹: W1:core10/gold0/kill0 | W2:core8/gold110/kill6 | W3:core4/gold105/kill13 | W4:core2/gold80/kill26 | W5:core2/gold150/kill44 | W6:core2/gold138/kill58 | W7:core2/gold518/kill74 | W8:core2/gold980/kill96 | W9:core2/gold1524/kill115 | W10:core2/gold2154/kill141 | W11:core2/gold2630/kill163
+    slot8  cannon  Lv3 shots=179  存活=true
+    slot9  cannon  Lv3 shots=117  存活=true
+    slot3  cannon  Lv3 shots=152  存活=true
+
+--- 布局C：南线减速控制(电磁+补伤) ---
+  cost=1400 towers=4(min2 tes2 ) kills=111 core=0/10 gold=994 wave=8/16 frames=13882 idle=0 leaked=10
+  波次轨迹: W1:core10/gold60/kill0 | W2:core6/gold50/kill4 | W3:core1/gold90/kill9 | W4:core1/gold90/kill23 | W5:core1/gold70/kill41 | W6:core1/gold208/kill55 | W7:core1/gold288/kill71 | W8:core1/gold750/kill93
+    slot4  tesla   Lv3 shots=182  存活=true
+    slot10 tesla   Lv3 shots=262  存活=true
+    slot5  minigun Lv3 shots=293  存活=true
+    slot11 minigun Lv3 shots=287  存活=true
+
+--- 布局D：混合防御+建墙改道 ---
+  cost=1480 towers=4(min1 can2 tes1 ) kills=313 core=10/10 gold=6830 wave=16/16 frames=31279 idle=0 leaked=0
+  波次轨迹: W1:core10/gold40/kill0 | W2:core10/gold70/kill8 | W3:core10/gold110/kill18 | W4:core10/gold110/kill32 | W5:core10/gold90/kill50 | W6:core10/gold78/kill64 | W7:core10/gold308/kill80 | W8:core10/gold770/kill102 | W9:core10/gold1314/kill121 | W10:core10/gold1944/kill147 | W11:core10/gold2420/kill169 | W12:core10/gold3070/kill178 | W13:core10/gold3938/kill204 | W14:core10/gold4504/kill232 | W15:core10/gold5164/kill256 | W16:core10/gold5950/kill281
+    slot3  cannon  Lv3 shots=306  存活=true
+    slot11 tesla   Lv3 shots=325  存活=true
+    slot10 minigun Lv3 shots=1925 存活=true
+    slot8  cannon  Lv3 shots=299  存活=true
+
+=== LAYOUT SUMMARY ===
+  A 北线持续火力(机枪为主)   cost=1060 towers=4 (min4) kills=69  core=0 /10 gold=418  wave=6 /16 LOSE idle=0
+  B 中央区域爆发(重炮为主)   cost=1170 towers=3 (can3) kills=169 core=0 /10 gold=2870 wave=11/16 LOSE idle=0
+  C 南线减速控制(电磁+补伤)  cost=1400 towers=4 (min2 tes2) kills=111 core=0 /10 gold=994  wave=8 /16 LOSE idle=0
+  D 混合防御+建墙改道      cost=1480 towers=4 (min1 can2 tes1) kills=313 core=10/10 gold=6830 wave=16/16 WIN  idle=0
+
+用时 75.7s

@@ -232,11 +232,14 @@ static func cell_xz(cell: Vector2i) -> Vector2:
 
 # 某塔种在某建造平台、对当前路线 path 的覆盖结果。
 # 返回 {count, total, cells(被覆盖的路线格下标数组), flags(每格 0/1)}
-func coverage_for(type: String, pad: Vector2i, path: Array) -> Dictionary:
+# range_override > 0 时用它替代表内基础射程（用于把高地加成算进预览/提示，
+# 使面板显示的覆盖与实际建塔后的覆盖一致）。
+func coverage_for(type: String, pad: Vector2i, path: Array,
+		range_override: float = -1.0) -> Dictionary:
 	var out := {"count": 0, "total": path.size(), "cells": [], "flags": []}
 	if not C.TOWERS.has(type):
 		return out
-	var r := float(C.TOWERS[type]["range"])
+	var r: float = float(C.TOWERS[type]["range"]) if range_override <= 0.0 else range_override
 	var r2 := r * r
 	var p := pad_xz(pad)
 	for i in range(path.size()):

@@ -1,0 +1,72 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+=== DETOUR V0.5.3 MAP & TERRAIN AUDIT ===
+--- M1 初始路线可用性 ---
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+  PASS  M1 初始北线可用  | 
+  PASS  M1 初始南线可用  | 
+  PASS  M1 初始中线被废墟阻断（符合设计）  | 
+  PASS  M1 中线路径为空（不会误派敌人）  | 
+  PASS  M1 出兵不会分配到未开放的中线  | { "north": 10, "south": 10 }
+--- M2 中线开放条件 ---
+  PASS  M2 只拆 R1 中线仍关闭  | R1 cleared=0
+  PASS  M2 grid.mid_route_open() = false  | 
+  PASS  M2 双拆后中线开放  | 
+  PASS  M2 grid.mid_route_open() = true  | 
+  PASS  M2 中线路径点有效  | points=25
+  PASS  M2 拆除奖励 +20 金  | gold 300->320
+  PASS  M2 重复拆同一废墟不重复给奖励  | gold=320
+--- M3 路线长度 ---
+  INFO  north=28.00  mid=24.00  south=26.00 (格)
+  PASS  M3 三路线长度均有效  | N=28.0 M=24.0 S=26.0
+  PASS  M3 中线最短（设计意图：高风险高收益）  | mid=24.0 vs north=28.0 south=26.0
+  PASS  M3 中线长度未异常缩短（≥入口到汇流的直线距离 11 格）  | mid=24.00
+  PASS  M3 北线与南线长度接近（无截断）  | 差距=2.00
+--- M4 战术障碍不改变路线 ---
+  PASS  M4 拆 R3/R4 后三路线长度完全不变  | N 28.0->28.0  M 24.0->24.0  S 26.0->26.0
+  PASS  M4 单拆 R3 不改变北线  | 
+  PASS  M4 R3 拆除后仍不可通行（不改变敌人路线）  | terrain=2 passable=false
+  PASS  M4 R3 拆除后开放炮塔部署  | buildable_tower=true
+--- M5 三路线实走（卡住/瞬移） ---
+  PASS  M5 north线敌人抵达核心  | frames=713 (11.9s)
+  PASS  M5 north线无瞬移  | 单帧最大位移=0.040（正常≈0.040）
+  PASS  M5 north线无卡死（<2s 停滞）  | 最长停滞=1帧 (0.02s)
+  PASS  M5 mid线敌人抵达核心  | frames=603 (10.1s)
+  PASS  M5 mid线无瞬移  | 单帧最大位移=0.040（正常≈0.040）
+  PASS  M5 mid线无卡死（<2s 停滞）  | 最长停滞=1帧 (0.02s)
+  PASS  M5 south线敌人抵达核心  | frames=661 (11.0s)
+  PASS  M5 south线无瞬移  | 单帧最大位移=0.040（正常≈0.040）
+  PASS  M5 south线无卡死（<2s 停滞）  | 最长停滞=1帧 (0.02s)
+--- M6 建墙影响寻路 ---
+  PASS  M6 建墙前北线可用  | 
+  PASS  M6 建墙后北线关闭  | 墙数=1
+  PASS  M6 南线不受影响  | 
+  PASS  M6 北线路径已清空  | len=0.00
+  PASS  M6 拆墙后北线恢复  | 
+  PASS  M6 恢复后长度与原来一致  | 28.00 -> 28.00
+  PASS  M6 线上敌人被改派到仍可通行的路线  | route_key=south
+  PASS  M6 改派后敌人仍能抵达核心（未卡死）  | frames=582 (9.7s)
+--- M7 墙体上限与阻断保护 ---
+  PASS  M7 封北线后南线仍在  | walls=1
+  PASS  M7 封最后一条路线被拒绝（不会把敌人完全堵死）  | south_available=true gold 4970->4970
+  PASS  M7 被拒绝的建墙不扣钱  | gold=4970
+  PASS  M7 已关闭路线上补墙不影响寻路，允许  | applied=true
+  PASS  M7 墙体数量不超过上限 4  | walls=4
+  PASS  M7 至少能建多面墙（战术空间存在）  | walls=4
+--- M8 平台覆盖矩阵 ---
+  PAD    cell     north  mid  south   (最佳塔 / 覆盖格数)
+  P1  ( 8, 3)  15/29  13/25   4/27 
+  P2  (13, 3)  15/29  13/25   2/27 
+  P3  (10, 5)  15/29  13/25   9/27 
+  P4  (11, 8)  18/29  16/25  18/27 
+  P5  ( 9,11)   1/29  10/25  13/27 
+  P6  (14,11)   7/29  12/25  14/27 
+  P7  ( 7, 6)  14/29  13/25  13/27 
+  P8  (12, 5)  15/29  14/25  10/27 
+  P9  ( 9, 7)  15/29  15/25  15/27 
+  P10 (12, 9)  12/29  14/25  13/27 
+  P11 ( 7, 9)  12/29  12/25  14/27 
+  P12 (15, 9)  13/29  13/25  13/27 
+  PASS  M8 无完全无攻击价值的平台  | 无覆盖=[]
+
+M053 PASS=44 FAIL=0

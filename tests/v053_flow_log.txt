@@ -1,0 +1,51 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+=== DETOUR V0.5.3 FULL FLOW ===
+--- 流程 1~11（同一局内）---
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+  PASS  步骤1 准备阶段倒计时中  | prep=12.0s wave_active=false
+  PASS  步骤1 初始波次 0  | 
+  PASS  步骤1 状态栏显示准备中  | status=准备中 12s
+  PASS  步骤2 炮塔建成  | 
+  PASS  步骤2 扣费 100  | gold 300->200
+  PASS  步骤2 HUD 金币同步  | hud=200 gold=200
+  PASS  步骤3 第 1 波开始  | wave=1 active=true
+  PASS  步骤3 出兵队列已填充  | queue=8
+  PASS  步骤4 敌人生成  | enemies=3
+  PASS  步骤4 敌人沿路线移动  | 位移=4.64
+  PASS  步骤5 炮塔开火  | shots=1 等待=6帧(0.1s)
+  PASS  步骤5 炮塔锁定过目标  | 
+  PASS  步骤6 产生击杀  | kills 0->1
+  PASS  步骤6 击杀奖励正确入账  | Δgold=10 Δkills=1 (期望 10)
+  PASS  步骤7 拆除废墟 +20 金  | gold 210->230
+  PASS  步骤7 废墟状态已更新  | 
+  PASS  步骤8 第 1 波结束  | frames=686
+  PASS  步骤8 波间奖励 50 金  | 实际奖励=50（期间击杀 1 只补 10）gold 230->290
+  PASS  步骤8 回到准备阶段  | prep=12.0
+  PASS  步骤9 暂停生效（SceneTree.paused）  | 
+  PASS  步骤9 UI 暂停状态同步  | 
+  PASS  步骤9 暂停期间敌人不移动  | 采样=2
+  PASS  步骤9 暂停期间计时不推进  | prep=12.00
+  PASS  步骤9 恢复后继续运行  | 
+  PASS  步骤10 倍速 2.0× 生效  | speed=2.0 time_scale=2.0
+  PASS  步骤10 Engine.time_scale 同步  | 
+  PASS  步骤10 倍速下逻辑未崩坏  | wave=2 core=4
+  PASS  步骤11 触发胜利结算  | game_over=true
+  PASS  步骤11 结算面板可见  | 
+  PASS  步骤11 胜利文案正确  | title=防 线 守 住 了
+  PASS  步骤11 胜利时核心存活  | core=4
+  PASS  步骤11 结算后禁止继续建造  | 
+--- 流程 12~13（独立局）---
+  PASS  步骤12 核心生命归零  | core=0
+  PASS  步骤12 触发失败结算  | 
+  PASS  步骤12 结算面板可见  | 
+  PASS  步骤12 失败文案正确  | title=核 心 已 失 守
+  PASS  步骤12 结算后时间恢复正常  | 
+  PASS  步骤13 场景已重载  | 
+  PASS  步骤13 金币重置为 300  | gold=300
+  PASS  步骤13 核心生命重置为 10  | core=10
+  PASS  步骤13 波次与结束状态重置  | wave=0 game_over=false
+  PASS  步骤13 塔与敌人已清空  | towers=0 enemies=0
+  PASS  步骤13 重开后未处于暂停  | 
+
+FLOW53 PASS=43 FAIL=0
