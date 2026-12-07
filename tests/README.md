@@ -1,25 +1,29 @@
-# 《改道 DETOUR》V0.4 持久化自动化测试
+# 《改道 DETOUR》V0.6.2 持久化自动化测试
 
-本目录保存 V0.3.1 自检关键用例、V0.3.2 边界/交互补充用例、V0.4 动态地形改造用例，以及 V0.4.4 整合后的 16 波内容冒烟。
+本目录保存 V0.3.1 自检关键用例、V0.3.2 边界/交互补充用例、V0.4~V0.5 动态地形与塔防用例、V0.6.1 Hazard Bot 审计，以及 16 波内容冒烟。
 **测试脚本长期保留，不再跑完即删。**
 
-- 最新结果（V0.4.4，16 波 / 5 类敌人）：**101 项实际断言/冒烟 PASS，0 FAIL**（92 断言 + 6 对局冒烟 + 3 布局冒烟）；5 项人工 GUI + 2 项说明如实标记。日志见 `tests/last_run.log`，报告见 `docs/V0.4.4_INTEGRATION.md`。
+- 最新结果（V0.6.2，2026-12-07 实测）：**194 断言 + 29 守护者审计 + 材质/性能各 1 + 6 对局冒烟 + 3 布局冒烟，全部 PASS，0 FAIL**；8 项人工 GUI + 3 项说明如实标记。日志见 `tests/last_run.log`。
+- 首次在新机器打开工程后，Godot 会重建 `.godot/global_script_class_cache.cfg`；**没重建前 `HazardGuardian` 会解析失败，主场景脚本加载不了，测试会显示 PASS=0/FAIL=0（假绿）**。先跑一次 `godot --headless --editor --quit --path <工程根>` 或正常打开编辑器一次再跑测试。统一入口已能自动定位 Godot。
 
 ## 一、统一运行入口
 
 在 PowerShell 中执行：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "D:\GroupNewGame\新建游戏项目\tests\run_tests.ps1"
+powershell -ExecutionPolicy Bypass -File "<工程根>\tests\run_tests.ps1"
 ```
+
+不传 `-GodotExe` 时，入口会依次探测 `GODOT_BIN` 环境变量、常见安装路径、工程同级的 `_tools\` 目录和 PATH。
+若都找不到，会明确报错退出（退出码 2），不会静默跳过。
 
 可选参数：
 
 ```powershell
 # 指定其他 Godot 4.7 console 可执行文件
-... -GodotExe "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
+... -GodotExe "C:\Godot\Godot_v4.7-stable_win64_console.exe"
 
-# 只跑断言套件，跳过完整对局冒烟
+# 只跑断言 + 守护者审计，跳过完整对局冒烟
 ... -SkipSmoke
 ```
 
@@ -27,9 +31,12 @@ powershell -ExecutionPolicy Bypass -File "D:\GroupNewGame\新建游戏项目\tes
 
 | 脚本 | 作用 | 退出码 |
 |---|---|---|
-| `test_runner.gd` | 92 项核心/边界/地形/内容断言（含 6 项 V0.4.2 交互补充、3 项护甲与波次内容断言、3 项横廊铺装与墙体朝向） | 有 FAIL 则 1，全 PASS 则 0 |
-| `smoke_playthrough.gd` | 满塔 16 波通关 + 无塔失守（6 项，帧上限 220000） | 有 FAIL 则 1，全 PASS 则 0 |
-| `smoke_layouts.gd` | A 原始 37 / B 双拆 23 / C 双拆+墙 31 三布局完整 16 波（3 项） | 有 FAIL 则 1，全 PASS 则 0 |
+| `test_runner.gd` | 194 项核心/边界/地形/内容/锁定/废墟审计断言 | 有 FAIL 或编译错误则 1，全 PASS 则 0 |
+| `v061_bot_material_test.gd` | Hazard Bot 四通道贴图 + Emission 绑定 | 有 FAIL 则 1 |
+| `v061_bot_audit.gd` | 守护者接入合规性 29 项（位置/避让/零碰撞/动画/回调） | 有 FAIL 则 1 |
+| `v061_perf.gd` | 守护者帧耗时对照 | 超阈值则 1 |
+| `smoke_playthrough.gd` | 满塔 16 波通关 + 无塔失守（6 项，帧上限 220000） | 有 FAIL 则 1 |
+| `smoke_layouts.gd` | 北/南/中线三布局完整 16 波（3 项） | 有 FAIL 则 1 |
 
 > `capture_shot.gd` 是 V0.4 六张真实运行截图的采集器；`capture_v042.gd` 是 V0.4.2 的 14 张真实窗口操作截图与 56 帧录屏素材采集器。两者均需**窗口模式**（非 `--headless`）单独运行，不参与自动测试入口。
 
@@ -40,8 +47,8 @@ powershell -ExecutionPolicy Bypass -File "D:\GroupNewGame\新建游戏项目\tes
 也可单独运行（需自行设置 UTF-8 输出编码）：
 
 ```powershell
-& "D:\godot\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" `
-  --headless --fixed-fps 60 --path "D:\GroupNewGame\新建游戏项目" `
+& "<Godot console 可执行文件>" `
+  --headless --fixed-fps 60 --path "<工程根>" `
   --script "res://tests/test_runner.gd"
 ```
 

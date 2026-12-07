@@ -1,6 +1,8 @@
-# 改道 DETOUR — V0.4 体素塔防（动态地形改造版）
+# 改道 DETOUR — V0.6.2 体素塔防（三分支动态改道版）
 
 一款使用 **Godot 4.x + GDScript** 开发的 3D 体素塔防游戏。第一关「废弃工厂」，参考《保卫萝卜》的经典塔防循环：建造炮塔 → 敌人出兵 → 自动攻击 → 获得金币 → 升级炮塔 → 下一波 → 保卫核心。
+
+**当前版本 V0.6.2** 在 V0.4 动态地形改造基础上，加入了 V0.5 的三分支路线（北 / 中 / 南）、V0.5.2 的炮塔目标锁定与废墟选中修复、V0.6.1 的核心守护者 Hazard Bot，并完成造化平台 Web 导出链路。
 
 **V0.4 新增动态地形改造**：准备阶段可拆除废墟打开新通道、在指定战术格建造防御墙引导敌人改道，操作前实时预览路线变化与火力覆盖差异；原有塔防玩法与全部数值完整保留。
 
@@ -16,6 +18,8 @@
 4. 主场景已设为默认启动场景。
 
 > 项目已配置 `renderer/rendering_method="gl_compatibility"`，兼容 Web 导出与造化平台的浏览器运行环境。
+
+> **新机器第一次打开请先让 Godot 完整导入一次**（正常打开编辑器，或跑 `godot --headless --editor --quit --path <工程根>`）。`scripts/hazard_guardian.gd` 用了 `class_name HazardGuardian`；全局类缓存 `.godot/global_script_class_cache.cfg` 未生成时，主场景脚本会解析失败，表现为地图空白 + 测试“PASS 0 / FAIL 0”的假绿。
 
 ---
 
@@ -230,3 +234,28 @@ build-web.cmd "D:\godot\Godot_v4.7.2-stable_win64.exe"
 脚本会导出到临时目录、校验 `index.html / index.js / index.wasm / index.pck` 与 SDK 标记，再原子替换 `dist/`；失败时保留上一版。
 
 > 首次在新机器打开工程时，Godot 需要一次资源导入（编辑器打开或 `--headless --import`），否则自定义字体会回退为默认字体。
+
+当前实测产物（V0.6.2）：`dist/` 约 57 MB，其中 `index.wasm` 37.7 MB、`index.pck` 18.7 MB（Hazard Bot 的 18 MB GLB 与贴图占主要部分）。Chrome 无头 + SwiftShader 实机验证：WebGL2 正常、中文字体无方框、点击建造卡有效、控制台零错误。
+
+---
+
+## 十一、V0.5 / V0.6 延续与验证（本轮迭代）
+
+- **三分支路线**：北线 / 中线 / 南线各自独立寻路，中线需拆 R1(8,7) + R2(13,7) 双废墟才开放； tactical wall 可在六个白名单格封分支。敌人按可用分支轮询出兵，不再是单一蛇形路线。
+- **目标锁定**：V0.5.2 修复炮塔频繁换目标，视线被高墙阻断时释放重锁；重炮曲射不受视线限制。
+- **Hazard Bot**：V0.6.1 在核心西北侧 (20,6) 接入守护者模型，待机 / 扫描 / 受击 / 胜利 / 失败五状态反馈，零碰撞体、不占平台、不阻路。
+- **测试入口**：`tests/run_tests.ps1` 已改为自动探测 Godot（不再写死某台机器的路径），并把 Hazard Bot 材质 / 审计 / 性能三项纳入统一入口。
+
+本轮实测（2026-12-07，Godot 4.7-stable）：
+
+| 项目 | 结果 |
+|---|---|
+| `test_runner.gd` | 194 PASS / 0 FAIL，8 项人工 GUI 如实保留 |
+| `v061_bot_material_test.gd` | RESULT FAIL=0 |
+| `v061_bot_audit.gd` | 29 PASS / 0 FAIL |
+| `v061_perf.gd` | Δ=0.009 ms/帧，RESULT=PASS |
+| `smoke_playthrough.gd` | 6 PASS / 0 FAIL（16 波满塔通关 + 无塔失守） |
+| `smoke_layouts.gd` | 3 PASS / 0 FAIL（三布局各跑满 16 波） |
+| Web 浏览器验证 | 渲染 / 输入正常，0 JS 错误 |
+
+> 三布局冒烟原先用 V0.4 的 `(5,7)` 当墙位，在新地图不合法，导致三局跑同一条路线、测试假绿。本轮已改为 `(7,7)` 封中线，并新增布局前置断言（A 中线关 / B 双拆开 / C 建墙重关）。

@@ -2,6 +2,10 @@
 .godot/
 /android/
 
+# Windows 本机运行 Godot 时在项目根生成的编辑器配置/日志目录
+/Godot/
+/NVIDIA Corporation/
+
 # 本地测试日志（脚本与用例均保留，仅忽略运行输出）
 tests/last_run.log
 tests/_compile_check.log
