@@ -1,8 +1,10 @@
 extends SceneTree
 # ============================================================
-# V0.4.2 正常经济三布局试玩
+# V0.6.2 正常经济三布局试玩
 # 规则：不注入金币、不预置满塔；只用初始 300 金、击杀奖励、波次奖励与
 # 地形改造的正常收支。每波准备阶段按固定优先级尝试建造/升级。
+# 布局：A 初始北+南 / B 双拆开中线 / C 双拆后在 (7,7) 封中线。
+# 旧版用 V0.4 墙位 (5,7)，在 V0.5 三分支地图不合法，C 实际等于 B。
 # 用法：Godot --headless --path <项目> --script res://tests/economy_playtest.gd
 # ============================================================
 
@@ -76,14 +78,34 @@ func _run(tag: String) -> void:
 	_tag = tag
 	await _load()
 	var start_gold: int = int(m.gold)
+	# 注意：_execute_terrain() 返回 void，不能用返回值判断成败，只能查地形状态。
 	if tag == "B" or tag == "C":
-		m._execute_terrain("clear_rubble", C.RUBBLE_CELLS[0])
-		m._execute_terrain("clear_rubble", C.RUBBLE_CELLS[1])
+		m._execute_terrain("clear_rubble", C.R1_CELL)
+		m._execute_terrain("clear_rubble", C.R2_CELL)
+		if m.path_manager.grid.can_clear_rubble(C.R1_CELL) \
+			or m.path_manager.grid.can_clear_rubble(C.R2_CELL):
+			_log("ECON ERROR layout=%s 双拆未全部生效" % tag)
 	if tag == "C":
-		m._execute_terrain("build_wall", Vector2i(5, 7))
+		m._execute_terrain("build_wall", Vector2i(7, 7))
+		if not m.path_manager.grid.is_wall(Vector2i(7, 7)):
+			_log("ECON ERROR layout=%s 中线建墙失败" % tag)
+
+	var mid_open: bool = m.path_manager.route_available("mid")
+	if tag == "A" and mid_open:
+		_log("ECON ERROR layout=A 中线应当关闭")
+	if tag == "B" and not mid_open:
+		_log("ECON ERROR layout=B 双拆后中线应当开放")
+	if tag == "C" and mid_open:
+		_log("ECON ERROR layout=C 建墙后中线应当关闭")
+
 	var terrain_gold: int = int(m.gold)
-	_log("ECON LAYOUT=%s len=%.0f start_gold=%d after_terrain_gold=%d walls=%d" % [
-		tag, m.path_manager.get_path_length(), start_gold, terrain_gold,
+	var branches: Array[String] = []
+	for key in ["north", "mid", "south"]:
+		if m.path_manager.route_available(key):
+			branches.append("%s=%d" % [key, m.path_manager.get_route_cells(key).size() - 1])
+	_log("ECON LAYOUT=%s active=%s len=%.0f routes=%s start_gold=%d after_terrain_gold=%d walls=%d" % [
+		tag, m.path_manager.get_active_route(), m.path_manager.get_path_length(),
+		", ".join(branches), start_gold, terrain_gold,
 		int(m.path_manager.grid.wall_count())])
 
 	var plan := _plan(tag)

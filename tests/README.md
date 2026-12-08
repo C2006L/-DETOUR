@@ -40,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File "<工程根>\tests\run_tests.ps1"
 
 > `capture_shot.gd` 是 V0.4 六张真实运行截图的采集器；`capture_v042.gd` 是 V0.4.2 的 14 张真实窗口操作截图与 56 帧录屏素材采集器。两者均需**窗口模式**（非 `--headless`）单独运行，不参与自动测试入口。
 
-> `economy_playtest.gd` 是 V0.4.2 正常经济三布局试玩脚本（不注入金币、不预置满塔），单独运行，输出 `tests/economy_playtest.txt`。
+> `economy_playtest.gd` 是 V0.6.2 正常经济三布局试玩脚本（不注入金币、不预置满塔），单独运行，输出 `tests/economy_playtest.txt`。2026-12-08 实测三布局均 16 波通关，核心剩余 10 / 8 / 6，详见 `docs/V0.6.2_ECONOMY_PLAYTEST.md`。
 
 > V0.4.3 独立产物（不参与 `run_tests.ps1`）：`export_v043_baseline.gd` 导出 `v043_baseline.json`；`v043_strategy_experiments.gd` 运行 6 策略 × 3 布局共 18 组实验并输出 `v043_experiment_results.csv`；`v043_coverage.py` 读取 CSV 生成三张覆盖图；`capture_v043_gui.gd` 在真实窗口采集 GUI 验收截图与帧序列。以上脚本只读正式配置/场景，不修改游戏数值。
 
