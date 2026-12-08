@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="改道 DETOUR"
-run/main_scene="res://main.tscn"
+run/main_scene="res://ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 Zaohua="*res://addons/zaohua_platform/runtime/zaohua.gd"
+DetourSession="*res://scripts/detour_session.gd"
 
 [display]
 

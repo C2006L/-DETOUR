@@ -12,6 +12,8 @@ var guardian: HazardGuardian = null
 var gold: int = C.START_GOLD
 var core_hp: int = C.CORE_HP
 var wave_index: int = 0
+var wave_limit: int = C.WAVES.size()
+var session: Node = null
 var wave_active: bool = false
 var game_over: bool = false
 var prep_timer: float = C.PREP_TIME
@@ -60,6 +62,8 @@ var capture_hover_cell: Vector2i = Vector2i(-1, -1)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	session = get_node_or_null("/root/DetourSession")
+	_apply_session_config()
 	path_manager = PathManager.new()
 	path_manager.name = "PathManager"
 	add_child(path_manager)
@@ -95,8 +99,33 @@ func _ready() -> void:
 	ui.terrain_confirm_requested.connect(_on_terrain_confirm_requested)
 	ui.terrain_cancel_requested.connect(_on_terrain_cancel_requested)
 	ui.route_toggle_requested.connect(_on_route_toggle_requested)
+	ui.menu_requested.connect(_on_menu_requested)
 	_refresh_hud()
 	_recompute_coverage_cache()
+	_notify_platform_ready()
+
+# V0.7：主菜单模式只覆盖开局资源/波数/敌人强度，不改 DetourConfig 基线表。
+# 无头测试直接加载 main.tscn 时 session 仍是默认 standard，断言不受影响。
+func _apply_session_config() -> void:
+	if session == null:
+		return
+	if not session.has_method("config"):
+		return
+	var cfg: Dictionary = session.config()
+	gold = int(cfg.get("start_gold", C.START_GOLD))
+	core_hp = int(cfg.get("core_hp", C.CORE_HP))
+	prep_timer = float(cfg.get("prep_time", C.PREP_TIME))
+	wave_limit = clampi(int(cfg.get("wave_limit", C.WAVES.size())), 1, C.WAVES.size())
+
+func _notify_platform_ready() -> void:
+	if not OS.has_feature("web"):
+		return
+	var platform := get_node_or_null("/root/Zaohua")
+	if platform == null or not platform.has_method("game_loaded"):
+		return
+	await get_tree().process_frame
+	if is_instance_valid(platform):
+		platform.game_loaded()
 
 func _process(delta: float) -> void:
 	# 预览属于规划反馈：暂停时也跟随鼠标更新，便于暂停状态下规划建造
@@ -212,12 +241,28 @@ func _spawn_enemy(type: String) -> void:
 	if points.is_empty():
 		points = path_manager.get_points()  # 极端兜底
 	enemy.setup(type, points, path_manager, route_key)
+	_apply_difficulty_to_enemy(enemy)
 	enemy.died.connect(_on_enemy_died)
 	enemy.reached_core.connect(_on_enemy_reached_core)
 	enemies.append(enemy)
 
+func _apply_difficulty_to_enemy(enemy: DetourEnemy) -> void:
+	if session == null or not session.has_method("config"):
+		return
+	var cfg: Dictionary = session.config()
+	var hp_scale := float(cfg.get("hp_scale", 1.0))
+	var speed_scale := float(cfg.get("speed_scale", 1.0))
+	var reward_scale := float(cfg.get("reward_scale", 1.0))
+	if not is_equal_approx(hp_scale, 1.0):
+		enemy.max_hp *= hp_scale
+		enemy.hp = enemy.max_hp
+	if not is_equal_approx(speed_scale, 1.0):
+		enemy.move_speed *= speed_scale
+	if not is_equal_approx(reward_scale, 1.0):
+		enemy.reward = maxi(1, roundi(float(enemy.reward) * reward_scale))
+
 func _start_wave() -> void:
-	if wave_index >= C.WAVES.size() or game_over:
+	if wave_index >= wave_limit or game_over:
 		return
 	# V0.5：战斗期允许改道，开波仅清理未提交预览；地形工具保持可用。
 	_cancel_terrain_mode()
@@ -245,7 +290,7 @@ func _start_wave() -> void:
 
 func _finish_wave() -> void:
 	wave_active = false
-	if wave_index >= C.WAVES.size():
+	if wave_index >= wave_limit:
 		_end_game(true)
 	else:
 		prep_timer = C.PREP_TIME
@@ -255,7 +300,7 @@ func _finish_wave() -> void:
 		_show_toast("第 %d 波结束 · 奖励 %d 金" % [wave_index, bonus])
 
 func _on_wave_start_requested() -> void:
-	if not wave_active and not game_over and wave_index < C.WAVES.size():
+	if not wave_active and not game_over and wave_index < wave_limit:
 		_start_wave()
 
 # ------------------------------------------------------------
@@ -1238,7 +1283,7 @@ func _refresh_hud() -> void:
 		status = "进攻中 · 剩余 %d" % (enemies.size() + spawn_queue.size())
 	else:
 		status = "准备中 %ds" % maxi(0, int(prep_timer))
-	ui.update_hud(gold, core_hp, wave_index, C.WAVES.size(), status)
+	ui.update_hud(gold, core_hp, wave_index, wave_limit, status)
 	ui.set_current_path_length(path_manager.get_path_length())
 	ui.set_wall_count(path_manager.grid.wall_count(), C.WALL_LIMIT)
 	world.set_core_health_ratio(float(core_hp) / float(C.CORE_HP))
@@ -1260,10 +1305,17 @@ func _end_game(victory: bool) -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	ui.show_result(victory, "完成波次 %d / %d  ·  击毁 %d 个敌人  ·  剩余金币 %d"
-		% [wave_index, C.WAVES.size(), _kills, gold])
+		% [wave_index, wave_limit, _kills, gold])
+	if session != null and session.has_method("record_result"):
+		session.record_result(victory, wave_index, _kills)
 	_refresh_hud()
 
 func _on_restart() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+func _on_menu_requested() -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://ui/main_menu.tscn")

@@ -7,6 +7,7 @@ signal sell_requested(slot: int)
 signal pause_toggled
 signal speed_toggled
 signal restart_requested
+signal menu_requested
 signal wave_start_requested
 signal terrain_mode_requested(mode: String)
 signal terrain_confirm_requested
@@ -637,6 +638,10 @@ func _build_result_panel() -> void:
 	again.add_theme_stylebox_override("normal", _button_style(Color(0.30, 0.15, 0.05, 0.96), ORANGE, 2))
 	vbox.add_child(again)
 	again.pressed.connect(restart_requested.emit)
+	var back := _make_button("◀  返回主菜单", "回到模式选择界面")
+	back.custom_minimum_size = Vector2(200, 38)
+	back.pressed.connect(menu_requested.emit)
+	vbox.add_child(back)
 
 # ============================================================
 # ============================================================

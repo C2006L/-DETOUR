@@ -77,6 +77,7 @@ Invoke-Suite "res://tests/test_runner.gd" "Core, boundary and terrain assertions
 Invoke-Suite "res://tests/v061_bot_material_test.gd" "Hazard Bot material channels"
 Invoke-Suite "res://tests/v061_bot_audit.gd" "Hazard Bot integration audit"
 Invoke-Suite "res://tests/v061_perf.gd" "Hazard Bot performance"
+Invoke-Suite "res://tests/v07_menu_test.gd" "Main menu and mode selection smoke"
 if (-not $SkipSmoke) {
     Invoke-Suite "res://tests/smoke_playthrough.gd" "Full playthrough smoke"
     Invoke-Suite "res://tests/smoke_layouts.gd" "Three tactical layouts smoke"
