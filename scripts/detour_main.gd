@@ -510,43 +510,48 @@ func _handle_touch_world_tap(ground: Vector3, screen: Vector2) -> void:
 	if terrain_mode != TerrainMode.NONE:
 		return
 	var build_type := ui.selected_build_type()
+	# V0.9：与鼠标路径共用同一目标解析，平台优先，杜绝串选。
+	var target := _resolve_click_target(ground, screen)
+	var target_slot: int = int(target.get("slot", -1))
+	var picked: DetourTower = target.get("tower") as DetourTower
 	if build_type != "":
-		var picked := _ray_pick_tower(screen)
+		if target_slot >= 0:
+			if towers.has(target_slot):
+				_clear_tap_stage()
+				_show_toast("平台已被占用 · 已打开升级/出售面板")
+				_show_tower_menu_at(towers[target_slot], screen)
+				ui.clear_build_selection()
+				_hide_build_preview()
+				return
+			var cost := int(C.TOWERS[build_type]["cost"])
+			if gold < cost:
+				_show_toast("金币不足 · %s 需要 %d 金" % [C.TOWERS[build_type]["name"], cost])
+				return
+			# 两段式：第一下只确认预览位置，第二下同一平台才真正扣钱建造
+			if not _tap_stage_matches("build", target_slot, Vector2i.ZERO):
+				_stage_tap("build", target_slot, Vector2i.ZERO)
+				_update_build_preview()
+				_show_toast("已预览 %s · 再点一次确认建造（%d 金）"
+					% [C.TOWERS[build_type]["name"], cost])
+				return
+			_clear_tap_stage()
+			_on_build_choice(build_type, target_slot)
+			return
 		if picked != null:
 			_clear_tap_stage()
 			_show_tower_menu_at(picked, screen)
 			ui.clear_build_selection()
 			_hide_build_preview()
 			return
-		var slot := _pad_near(ground)
-		if slot < 0:
-			_show_toast("请点选青蓝色建造平台 · 长按取消")
-			return
-		if towers.has(slot):
-			_clear_tap_stage()
-			_show_toast("平台已被占用 · 已打开升级/出售面板")
-			_show_tower_menu_at(towers[slot], screen)
-			ui.clear_build_selection()
-			_hide_build_preview()
-			return
-		var cost := int(C.TOWERS[build_type]["cost"])
-		if gold < cost:
-			_show_toast("金币不足 · %s 需要 %d 金" % [C.TOWERS[build_type]["name"], cost])
-			return
-		# 两段式：第一下只确认预览位置，第二下同一平台才真正扣钱建造
-		if not _tap_stage_matches("build", slot, Vector2i.ZERO):
-			_stage_tap("build", slot, Vector2i.ZERO)
-			_update_build_preview()
-			_show_toast("已预览 %s · 再点一次确认建造（%d 金）"
-				% [C.TOWERS[build_type]["name"], cost])
-			return
-		_clear_tap_stage()
-		_on_build_choice(build_type, slot)
+		_show_toast("请点选青蓝色建造平台 · 长按取消")
 		return
 
-	var tower := _ray_pick_tower(screen)
-	if tower == null:
-		tower = _tower_near(ground)
+	var tower: DetourTower = null
+	if target_slot >= 0:
+		if towers.has(target_slot):
+			tower = towers[target_slot]
+	else:
+		tower = picked
 	if tower != null:
 		_clear_tap_stage()
 		_show_tower_menu_at(tower, screen)
@@ -626,11 +631,28 @@ func _ray_pick_tower(screen: Vector2) -> DetourTower:
 				return tw
 	return null
 
+## V0.9 点击目标统一解析：部署点优先（与建造预览的 _pad_near 同源），
+## 屏幕射线只在光标不落在任何平台时才兜底。
+## 等距视角下塔的立体模型会遮住后方平台的屏幕位置：若点击仍以射线为第一依据，
+## 就会出现「悬停平台 A 有预览、点下去却弹出相邻平台 B 的升级面板」的串选。
+## 统一到本函数后：预览 / 悬停高亮 / 点击弹出的面板三者严格对应同一平台。
+func _resolve_click_target(ground: Vector3, screen: Vector2) -> Dictionary:
+	var slot := _pad_near(ground)
+	if slot >= 0:
+		return {"kind": "pad", "slot": slot, "tower": towers.get(slot)}
+	var picked := _ray_pick_tower(screen)
+	if picked != null:
+		return {"kind": "tower", "slot": picked.slot_index, "tower": picked}
+	return {"kind": "none", "slot": -1, "tower": null}
+
 func _update_tower_hover() -> void:
 	var over_ui := _pointer_over_ui()
 	var picked: DetourTower = null
 	if not over_ui and terrain_mode == TerrainMode.NONE and ui.selected_build_type() == "":
-		picked = _ray_pick_tower(_pointer_screen())
+		var ground := _screen_to_ground(_pointer_screen())
+		if ground != Vector3.INF:
+			var target := _resolve_click_target(ground, _pointer_screen())
+			picked = target.get("tower") as DetourTower
 	for t in towers.values():
 		var tw := t as DetourTower
 		if is_instance_valid(tw):
@@ -651,20 +673,17 @@ func _handle_world_click(ground: Vector3, screen: Vector2) -> void:
 	if terrain_mode != TerrainMode.NONE:
 		return
 	var build_type := ui.selected_build_type()
+	# V0.9：目标判定统一走 _resolve_click_target（平台优先），与预览/悬停同源。
+	var target := _resolve_click_target(ground, screen)
+	var target_slot: int = int(target.get("slot", -1))
+	var picked: DetourTower = target.get("tower") as DetourTower
 	if build_type != "":
-		# V0.4.5：建造模式下点已建塔的任意部位也应选中它（射线优先）。
-		var picked := _ray_pick_tower(screen)
-		if picked != null:
-			_show_tower_menu_at(picked, screen)
-			ui.clear_build_selection()
-			_hide_build_preview()
-			return
-		var slot := _pad_near(ground)
-		if slot >= 0:
-			# 已建塔平台优先打开升级/出售菜单，并退出建造模式，避免误覆盖原交互
-			if towers.has(slot):
+		# 建造模式：光标落在平台上时以该平台为唯一依据（含已建塔 → 打开它的面板）。
+		# 只有光标不在任何平台、射线又恰好命中某座塔的立体部位时，才当作"点塔选中"。
+		if target_slot >= 0:
+			if towers.has(target_slot):
 				_show_toast("平台已被占用 · 已打开升级/出售面板")
-				_show_tower_menu_at(towers[slot], screen)
+				_show_tower_menu_at(towers[target_slot], screen)
 				ui.clear_build_selection()
 				_hide_build_preview()
 				return
@@ -672,16 +691,24 @@ func _handle_world_click(ground: Vector3, screen: Vector2) -> void:
 			if gold < cost:
 				_show_toast("金币不足 · %s 需要 %d 金" % [C.TOWERS[build_type]["name"], cost])
 				return
-			_on_build_choice(build_type, slot)
+			_on_build_choice(build_type, target_slot)
+			return
+		if picked != null:
+			# 光标不在平台上但命中塔模型（点炮管/顶部）→ 选中该塔并退出建造模式
+			_show_tower_menu_at(picked, screen)
+			ui.clear_build_selection()
+			_hide_build_preview()
 			return
 		_show_toast("请选择青蓝色建造平台 · " + _cancel_hint())
 		return
 
-	# V0.4.5：先用独立拾取体射线命中整座模型（顶部/炮管/装甲/底座均可），
-	# 命中失败再回退到旧的地面投影距离判定，兼容历史上的测试入口。
-	var tower := _ray_pick_tower(screen)
-	if tower == null:
-		tower = _tower_near(ground)
+	# 非建造模式：平台优先决定选中的塔；平台为空则回退射线（兼容点炮管/顶部）。
+	var tower: DetourTower = null
+	if target_slot >= 0:
+		if towers.has(target_slot):
+			tower = towers[target_slot]
+	else:
+		tower = picked
 	if tower != null:
 		_show_tower_menu_at(tower, screen)
 		return
@@ -699,6 +726,11 @@ func _handle_world_click(ground: Vector3, screen: Vector2) -> void:
 		ui.show_build_menu(screen, pad_slot)
 
 func _show_tower_menu_at(tower: DetourTower, screen: Vector2) -> void:
+	# V0.9 防御：面板 slot 必须以 tower 自身为准，禁止沿用上一次残留的 slot。
+	# 升级/出售按钮 emit 的是 ui.selected_tower_slot，主控据此索引 towers[slot]；
+	# 只要这里传入的 slot 与 tower 一致，就不会出现"面板显示 A、升级打到 B"。
+	if not is_instance_valid(tower):
+		return
 	var role: String = String(C.TOWERS[tower.tower_type].get("role", ""))
 	ui.show_tower_menu(screen, tower.slot_index,
 		"%s  Lv.%d%s" % [C.TOWERS[tower.tower_type]["name"], tower.level,
