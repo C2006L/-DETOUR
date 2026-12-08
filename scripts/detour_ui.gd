@@ -833,7 +833,10 @@ func _resolved_status(default_status: String) -> String:
 
 # 鼠标是否落在需要独占输入的 UI 区域上。主控据此阻止点击穿透到地图。
 func is_pointer_over_ui() -> bool:
-	var p: Vector2 = get_viewport().get_mouse_position()
+	return is_point_over_ui(get_viewport().get_mouse_position())
+
+## V0.8 触屏：手势入口拿到的坐标不一定等于视口鼠标位置，统一按"点"判定遮挡。
+func is_point_over_ui(p: Vector2) -> bool:
 	var panels := [_bottom_bar, hud_panel]
 	if terrain_panel and terrain_panel.visible:
 		panels.append(terrain_panel)

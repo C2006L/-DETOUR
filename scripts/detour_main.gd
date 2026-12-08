@@ -60,6 +60,29 @@ var selected_cell: Vector2i = Vector2i(-1, -1)
 # V0.4.2 GUI 采集钩子：默认 -1 关闭；仅自动化截图时强制悬停格，玩家操作不受影响
 var capture_hover_cell: Vector2i = Vector2i(-1, -1)
 
+# ============================================================
+# V0.8 触屏支持
+# 触屏没有"悬停"也没有"右键"，所以：
+#   1) 建造/拆废墟改成两段式——第一下只出预览与覆盖环，第二下才真正生效；
+#   2) 长按 0.45s 代替 ESC / 右键取消当前模式；
+#   3) 手指移动超过阈值视为拖动，不当作点击。
+# 桌面鼠标路径完全不变（它本来就有悬停预览，点一下即生效）。
+# ============================================================
+const TOUCH_LONG_PRESS := 0.45   # 长按取消阈值（秒）
+const TOUCH_TAP_SLOP := 24.0     # 手指抖动容差（设计分辨率像素）
+const TOUCH_MOUSE_GUARD_MS := 80 # 触屏点击后短暂吞掉模拟鼠标事件
+
+var _touch_index: int = -1
+var _touch_start_pos: Vector2 = Vector2.ZERO
+# 触屏最后落点：手指抬起后仍保留，让预览/悬停停在刚才点的位置（触屏没有悬停）
+var _touch_pointer: Vector2 = Vector2.INF
+var _touch_hold: float = 0.0
+var _touch_drag: float = 0.0
+var _touch_long_fired: bool = false
+var _touch_tap_guard_msec: int = 0
+var _tap_stage: Dictionary = {}
+var _touch_device_cache: int = -1  # -1 未探测，0 非触屏，1 触屏
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	session = get_node_or_null("/root/DetourSession")
@@ -129,6 +152,8 @@ func _notify_platform_ready() -> void:
 		platform.game_loaded()
 
 func _process(delta: float) -> void:
+	# V0.8 触屏长按：暂停状态下也要能长按取消，所以放在最前面
+	_tick_touch_hold(delta)
 	# 预览属于规划反馈：暂停时也跟随鼠标更新，便于暂停状态下规划建造
 	if not game_over:
 		_update_build_preview()
@@ -159,7 +184,7 @@ func _process(delta: float) -> void:
 # ------------------------------------------------------------
 # 悬停到可拆废墟时高亮警示标记，并在状态栏给出提示（纯视觉，不改数值）
 func _update_rubble_hover() -> void:
-	var ground := _screen_to_ground(get_viewport().get_mouse_position())
+	var ground := _screen_to_ground(_pointer_screen())
 	var hit: Node3D = null
 	# V0.5.2a：炮塔建造模式下不显示"可拆除废墟"高亮与提示。
 	# 否则玩家在摆放炮塔时，鼠标扫过废墟会看到拆除提示，误以为两种模式同时生效。
@@ -268,6 +293,7 @@ func _start_wave() -> void:
 	# V0.5：战斗期允许改道，开波仅清理未提交预览；地形工具保持可用。
 	_cancel_terrain_mode()
 	_discard_terrain_preview()
+	_clear_tap_stage()
 	wave_index += 1
 	_audio_sfx("wave_start")
 	wave_active = true
@@ -336,20 +362,38 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		_audio_toggle_mute()
 		return
+	# V0.8 触屏：点按/长按由 ScreenTouch 统一处理，避免与模拟鼠标重复执行
+	if event is InputEventScreenTouch:
+		_handle_screen_touch(event)
+		return
+	if event is InputEventScreenDrag:
+		if event.index == _touch_index:
+			_touch_drag = maxf(_touch_drag, event.position.distance_to(_touch_start_pos))
+			_touch_pointer = event.position
+		return
+	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		# 真鼠标接管：清掉触屏落点，否则预览会一直卡在上一次触摸的位置
+		_touch_pointer = Vector2.INF
 	if game_over:
 		return
 	if event is InputEventMouseButton and event.pressed:
+		# 浏览器/手机上鼠标事件是从触摸模拟出来的，真正的逻辑走上面的 ScreenTouch
+		if event.device == InputEvent.DEVICE_ID_EMULATION or _touch_index >= 0:
+			return
+		if Time.get_ticks_msec() < _touch_tap_guard_msec:
+			return
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			_cancel_terrain_mode()
 			_cancel_build_mode()
 			return
 		if event.button_index != MOUSE_BUTTON_LEFT:
 			return
+		# 用事件自带坐标，而不是视口鼠标位置：自动化注入与高 DPI 缩放下两者可能不一致
+		var screen: Vector2 = event.position
 		# V0.4.2: HUD/底栏/面板独占鼠标，点击不得穿透到地图
-		if ui.is_pointer_over_ui():
+		if ui.is_point_over_ui(screen):
 			return
 		ui.hide_menus()
-		var screen := get_viewport().get_mouse_position()
 		var ground := _screen_to_ground(screen)
 		if ground == Vector3.INF:
 			return
@@ -386,6 +430,171 @@ func _unhandled_input(event: InputEvent) -> void:
 			ui._on_pause()
 
 # ============================================================
+# V0.8 触屏输入
+# ============================================================
+## 统一指针坐标：桌面=鼠标；触屏=手指按下位置，抬起后沿用最后落点。
+## 所有"跟随指针"的预览与拾取都走这里，避免触屏时依赖浏览器模拟鼠标的时序。
+func _pointer_screen() -> Vector2:
+	if _touch_index >= 0:
+		return _touch_pointer
+	if _touch_pointer != Vector2.INF:
+		return _touch_pointer
+	return get_viewport().get_mouse_position()
+
+## 指针是否压在需要独占输入的 UI 上
+func _pointer_over_ui() -> bool:
+	if ui == null:
+		return false
+	return ui.is_point_over_ui(_pointer_screen())
+
+func _handle_screen_touch(event: InputEventScreenTouch) -> void:
+	if event.pressed:
+		if _touch_index >= 0:
+			return  # 多指场景只跟踪第一根手指，后续手指忽略
+		_touch_index = event.index
+		_touch_start_pos = event.position
+		_touch_pointer = event.position
+		_touch_hold = 0.0
+		_touch_drag = 0.0
+		_touch_long_fired = false
+		return
+	if event.index != _touch_index:
+		return
+	var cancelled := _touch_long_fired or _touch_drag > TOUCH_TAP_SLOP
+	_touch_pointer = event.position
+	_touch_index = -1
+	_touch_hold = 0.0
+	_touch_long_fired = false
+	if cancelled:
+		return  # 长按已消费这次触摸，或判定为拖动
+	_touch_tap_guard_msec = Time.get_ticks_msec() + TOUCH_MOUSE_GUARD_MS
+	_handle_tap_at(event.position)
+
+func _tick_touch_hold(delta: float) -> void:
+	if _touch_index < 0 or _touch_long_fired:
+		return
+	_touch_hold += delta
+	if _touch_hold >= TOUCH_LONG_PRESS:
+		_touch_long_fired = true
+		_on_touch_long_press()
+
+func _on_touch_long_press() -> void:
+	if game_over or _touch_drag > TOUCH_TAP_SLOP:
+		return
+	if ui == null or ui.is_point_over_ui(_touch_start_pos):
+		return  # 长按按钮/面板不当作取消手势
+	var had_mode := terrain_mode != TerrainMode.NONE or ui.selected_build_type() != ""
+	_cancel_terrain_mode()
+	_cancel_build_mode()
+	ui.hide_menus()
+	_clear_tap_stage()
+	if had_mode:
+		_show_toast("已退出当前模式 · 长按可随时取消")
+
+## 触屏点击入口：与鼠标左键同路由，但建造/拆废墟需要二次确认。
+func _handle_tap_at(screen: Vector2) -> void:
+	if game_over:
+		return
+	if ui == null or ui.is_point_over_ui(screen):
+		return
+	ui.hide_menus()
+	var ground := _screen_to_ground(screen)
+	if ground == Vector3.INF:
+		return
+	if terrain_mode != TerrainMode.NONE:
+		_handle_terrain_click(ground, true)
+		return
+	_handle_touch_world_tap(ground, screen)
+
+func _handle_touch_world_tap(ground: Vector3, screen: Vector2) -> void:
+	if terrain_mode != TerrainMode.NONE:
+		return
+	var build_type := ui.selected_build_type()
+	if build_type != "":
+		var picked := _ray_pick_tower(screen)
+		if picked != null:
+			_clear_tap_stage()
+			_show_tower_menu_at(picked, screen)
+			ui.clear_build_selection()
+			_hide_build_preview()
+			return
+		var slot := _pad_near(ground)
+		if slot < 0:
+			_show_toast("请点选青蓝色建造平台 · 长按取消")
+			return
+		if towers.has(slot):
+			_clear_tap_stage()
+			_show_toast("平台已被占用 · 已打开升级/出售面板")
+			_show_tower_menu_at(towers[slot], screen)
+			ui.clear_build_selection()
+			_hide_build_preview()
+			return
+		var cost := int(C.TOWERS[build_type]["cost"])
+		if gold < cost:
+			_show_toast("金币不足 · %s 需要 %d 金" % [C.TOWERS[build_type]["name"], cost])
+			return
+		# 两段式：第一下只确认预览位置，第二下同一平台才真正扣钱建造
+		if not _tap_stage_matches("build", slot, Vector2i.ZERO):
+			_stage_tap("build", slot, Vector2i.ZERO)
+			_update_build_preview()
+			_show_toast("已预览 %s · 再点一次确认建造（%d 金）"
+				% [C.TOWERS[build_type]["name"], cost])
+			return
+		_clear_tap_stage()
+		_on_build_choice(build_type, slot)
+		return
+
+	var tower := _ray_pick_tower(screen)
+	if tower == null:
+		tower = _tower_near(ground)
+	if tower != null:
+		_clear_tap_stage()
+		_show_tower_menu_at(tower, screen)
+		return
+	var rubble := _rubble_near(ground)
+	if rubble != null:
+		var cell := _world_to_cell(rubble.global_position)
+		if path_manager.grid.can_clear_rubble(cell):
+			if not _tap_stage_matches("rubble", -1, cell):
+				_stage_tap("rubble", -1, cell)
+				_show_toast("拆除废墟 · 再点一次确认（+%d 金）" % C.RUBBLE_REWARD)
+				return
+			_clear_tap_stage()
+			_execute_terrain("clear_rubble", cell)
+		else:
+			_try_clear_rubble(rubble)
+		return
+	var pad_slot := _pad_near(ground)
+	if pad_slot >= 0:
+		_clear_tap_stage()
+		ui.show_build_menu(screen, pad_slot)
+
+func _stage_tap(kind: String, slot: int, cell: Vector2i) -> void:
+	_tap_stage = {"kind": kind, "slot": slot, "cell": cell}
+
+func _tap_stage_matches(kind: String, slot: int, cell: Vector2i) -> bool:
+	if _tap_stage.is_empty():
+		return false
+	if String(_tap_stage.get("kind", "")) != kind:
+		return false
+	if int(_tap_stage.get("slot", -2)) != slot:
+		return false
+	return Vector2i(_tap_stage.get("cell", Vector2i(-9, -9))) == cell
+
+func _clear_tap_stage() -> void:
+	if not _tap_stage.is_empty():
+		_tap_stage = {}
+
+func _is_touch_device() -> bool:
+	if _touch_device_cache < 0:
+		_touch_device_cache = 1 if DisplayServer.is_touchscreen_available() else 0
+	return _touch_device_cache == 1
+
+## 取消提示文案：触屏设备上没有 ESC / 右键
+func _cancel_hint() -> String:
+	return "长按取消" if _is_touch_device() else "ESC / 右键取消"
+
+# ============================================================
 # V0.4.5 炮塔拾取：用独立碰撞层 8 的射线检测，命中拾取体后经 meta 回到塔。
 # 射线从相机沿鼠标方向发出，命中整座可见模型（含炮管/顶部/装甲），
 # 因此不再要求精确点击底座。最近命中优先，天然避免邻近塔误选。
@@ -418,10 +627,10 @@ func _ray_pick_tower(screen: Vector2) -> DetourTower:
 	return null
 
 func _update_tower_hover() -> void:
-	var over_ui := ui.is_pointer_over_ui()
+	var over_ui := _pointer_over_ui()
 	var picked: DetourTower = null
 	if not over_ui and terrain_mode == TerrainMode.NONE and ui.selected_build_type() == "":
-		picked = _ray_pick_tower(get_viewport().get_mouse_position())
+		picked = _ray_pick_tower(_pointer_screen())
 	for t in towers.values():
 		var tw := t as DetourTower
 		if is_instance_valid(tw):
@@ -465,7 +674,7 @@ func _handle_world_click(ground: Vector3, screen: Vector2) -> void:
 				return
 			_on_build_choice(build_type, slot)
 			return
-		_show_toast("请选择青蓝色建造平台 · ESC / 右键取消")
+		_show_toast("请选择青蓝色建造平台 · " + _cancel_hint())
 		return
 
 	# V0.4.5：先用独立拾取体射线命中整座模型（顶部/炮管/装甲/底座均可），
@@ -501,6 +710,7 @@ func _show_tower_menu_at(tower: DetourTower, screen: Vector2) -> void:
 # 建造预览：半透明炮塔本体 + 与真实射程一致的半透明环
 # ------------------------------------------------------------
 func _cancel_build_mode() -> void:
+	_clear_tap_stage()
 	if ui.selected_build_type() == "":
 		ui.hide_menus()
 		return
@@ -574,7 +784,7 @@ func _update_build_preview() -> void:
 	if type == "" or not C.TOWERS.has(type):
 		_hide_build_preview()
 		return
-	var ground := _screen_to_ground(get_viewport().get_mouse_position())
+	var ground := _screen_to_ground(_pointer_screen())
 	if ground == Vector3.INF:
 		_hide_build_preview()
 		return
@@ -660,8 +870,14 @@ func _on_terrain_mode_requested(mode: String) -> void:
 	world.hide_wall_preview()
 	world.hide_rubble_outline()
 	world.hide_hover_cell()
-	_show_toast("建墙模式 · 悬停战术格预览，W/ESC/右键取消" if mode == "wall"
-		else "拆除模式 · 悬停废墟查看预览，D/ESC/右键取消")
+	_clear_tap_stage()
+	# V0.8 触屏没有悬停，提示改成"点选 + 再点确认"
+	if _is_touch_device():
+		_show_toast("建墙模式 · 点选战术格预览，再点确认 · 长按取消" if mode == "wall"
+			else "拆除模式 · 点选废墟查看预览，再点确认 · 长按取消")
+	else:
+		_show_toast("建墙模式 · 悬停战术格预览，W/ESC/右键取消" if mode == "wall"
+			else "拆除模式 · 悬停废墟查看预览，D/ESC/右键取消")
 
 # V0.5.2a 反向互斥：玩家通过卡片或数字键 1/2/3 进入炮塔建造模式。
 # 此时必须把建墙/拆废墟整体退出（含选中格、预览、面板、状态栏），
@@ -679,11 +895,14 @@ func _on_build_mode_requested(type: String) -> void:
 		_show_toast("已切换到%s建造 · 地形模式已退出" % tn)
 	# 强制丢弃旧炮塔预览，下一帧按新 type 重建，避免残留另一种塔的幽灵模型
 	_hide_build_preview()
+	# V0.8 换了塔种，触屏两段式确认必须作废，否则第二下会直接建成另一种塔
+	_clear_tap_stage()
 
 static func _mode_name(mode: int) -> String:
 	return "wall" if mode == TerrainMode.WALL else "demolish"
 
 func _cancel_terrain_mode() -> void:
+	_clear_tap_stage()
 	if terrain_mode == TerrainMode.NONE:
 		return
 	terrain_mode = TerrainMode.NONE
@@ -728,7 +947,7 @@ func _update_terrain_preview() -> void:
 	if game_over:
 		_cancel_terrain_mode()
 		return
-	var ground := _screen_to_ground(get_viewport().get_mouse_position())
+	var ground := _screen_to_ground(_pointer_screen())
 	if ground == Vector3.INF:
 		# 已选中对象时不清除：鼠标移到面板/UI 上方不应吞掉选择状态
 		if not _has_selection():
@@ -837,7 +1056,8 @@ func _rubble_strategic_hint(cell: Vector2i, info: Dictionary) -> String:
 		return "战术障碍 · 拆除后开放该格炮塔部署空间，不改变敌人路线"
 	return ""
 
-func _handle_terrain_click(ground: Vector3) -> void:
+## confirm_required=true 时（触屏）建墙要先预览、再点同一格才真正扣钱。
+func _handle_terrain_click(ground: Vector3, confirm_required: bool = false) -> void:
 	if not _terrain_editable():
 		_show_toast("当前无法改造地形")
 		return
@@ -854,6 +1074,14 @@ func _handle_terrain_click(ground: Vector3) -> void:
 			ui.set_status_override("非法 · " + reason)
 			_show_toast(reason)
 			return
+		# 触屏没有悬停，第一下先让预测路线出来，第二下才扣 30 金
+		if confirm_required and not _tap_stage_matches("wall", -1, cell):
+			_stage_tap("wall", -1, cell)
+			_update_terrain_preview()
+			ui.set_status_override("建墙 ◆%d · 再点一次确认 · 长按取消" % C.WALL_COST)
+			_show_toast("建墙 ◆%d · 再点一次确认" % C.WALL_COST)
+			return
+		_clear_tap_stage()
 		# 金币与上限校验统一在 _execute_terrain 内完成，避免不同入口两套规则
 		_execute_terrain("build_wall", cell)
 	elif terrain_mode == TerrainMode.DEMOLISH:
