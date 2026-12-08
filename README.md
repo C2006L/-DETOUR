@@ -294,7 +294,7 @@ build-web.cmd "D:\godot\Godot_v4.7.2-stable_win64.exe"
 | `v07_menu_test.gd` | 21 PASS / 0 FAIL |
 | `v071_audio_test.gd` | **47 PASS / 0 FAIL**（新增） |
 | `smoke_playthrough.gd` / `smoke_layouts.gd` | 6 PASS + 3 PASS / 0 FAIL |
-| 编辑器实跑（MCP） | 菜单 BGM `playing=true`、`loop_end=378000` 帧（@22050 = 17.14s）、`pos` 持续推进、8 路 SFX 池就位 |
+| 编辑器实跑（MCP 真实点击） | 菜单 `menu` 抽查峰值 -28.4 dB → 点开始切 `battle`（13.33s）峰值 -22.4 dB → 12s 准备后自动开波、8 敌、`sfx_cursor` 1→2；`loop_end=378000` 帧（@22050 = 17.14s） |
 | Web（Chrome CDP） | AudioContext `running` @48kHz、2 个 worklet、pck 20.9 MB、**0 JS 错误** |
 
 > 音频踩坑：Godot 4.7 默认用 QOA 压缩导入 WAV，此时按 `data.size()/bytes_per_frame` 推 `loop_end` 会把 17.14s 的曲子算成 ≈3.5s，音乐会提前跳回开头。已改为 `compress/mode=0` + 按 `get_length()*mix_rate` 求帧数，两种格式下都正确。详见 `docs/V0.7.1_AUDIO.md`。
