@@ -44,6 +44,8 @@ powershell -ExecutionPolicy Bypass -File "<工程根>\tests\run_tests.ps1"
 
 > V0.7：`v07_menu_test.gd` 已纳入 `run_tests.ps1`（加载主菜单、模式切换、模式参数进入战斗、返回入口信号）。`capture_v07_menu.gd` 是主菜单三分辨率窗口截图采集器（非无头、不参与自动入口），结果见 `docs/screenshots/v07_menu/` 与 `docs/V0.7_MAIN_MENU.md`。
 
+> V0.7.1：`v071_audio_test.gd` 已纳入 `run_tests.ps1`，47 条断言覆盖音频资源加载、BGM 循环帧数、SFX 时长与不循环、音量表、播放/幂等/切换、8 路播放器回绕、音高抖动、jingle 停 BGM、静音开关、未知 key 静默失败，以及「进战斗自动接管 BGM / 失败与成功建造各推一条音 / 普通波 1 条 vs BOSS 波 2 条」的集成路径。无头用 Dummy 音频驱动，**只验证数据与状态机，不评估听感**；Web 端听感与 AudioContext 状态由 `_tools/cdp_audio_check.mjs` 在 Chrome 里验证。
+
 > V0.4.3 独立产物（不参与 `run_tests.ps1`）：`export_v043_baseline.gd` 导出 `v043_baseline.json`；`v043_strategy_experiments.gd` 运行 6 策略 × 3 布局共 18 组实验并输出 `v043_experiment_results.csv`；`v043_coverage.py` 读取 CSV 生成三张覆盖图；`capture_v043_gui.gd` 在真实窗口采集 GUI 验收截图与帧序列。以上脚本只读正式配置/场景，不修改游戏数值。
 
 也可单独运行（需自行设置 UTF-8 输出编码）：

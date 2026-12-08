@@ -526,6 +526,7 @@ func _on_card_input(event: InputEvent, key: String) -> void:
 # 先落 UI 状态再 emit：主控的处理函数只负责拆掉地形模式，不会再回调本函数，
 # 因此不存在 select_build_type → build_mode_requested → select_build_type 的递归。
 func select_build_type(key: String) -> void:
+	_audio_sfx("ui_click")
 	if not build_input_enabled or not _build_cards.has(key):
 		return
 	_selected_build_type = "" if key == _selected_build_type else key
@@ -752,6 +753,11 @@ func _on_route_pressed() -> void:
 func _on_terrain_cancel_pressed() -> void:
 	terrain_cancel_requested.emit()
 
+func _audio_sfx(key: String) -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null and a.has_method("play_sfx"):
+		a.play_sfx(key)
+
 func _on_build_choice(type: String) -> void:
 	build_choice.emit(type, selected_slot)
 	hide_menus()
@@ -765,11 +771,13 @@ func _on_sell() -> void:
 	hide_menus()
 
 func _on_pause() -> void:
+	_audio_sfx("ui_click")
 	_paused = !_paused
 	btn_pause.text = "继续" if _paused else "暂停"
 	pause_toggled.emit()
 
 func _on_speed() -> void:
+	_audio_sfx("ui_click")
 	_fast = !_fast
 	btn_speed.text = "2×" if _fast else "1×"
 	speed_toggled.emit()

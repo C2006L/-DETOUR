@@ -39,6 +39,7 @@ func _ready() -> void:
 		session.mode_changed.connect(_on_mode_changed)
 	_refresh_cards()
 	_notify_platform_ready()
+	_audio_music("menu")
 
 func _build_backdrop() -> void:
 	var pm := PathManager.new()
@@ -157,7 +158,7 @@ func _build_ui() -> void:
 	lv.add_child(start)
 
 	var hint := Label.new()
-	hint.text = "1 / 2 / 3 切换模式   ·   Enter 开始   ·   R 收起档案"
+	hint.text = "1 / 2 / 3 切换模式   ·   Enter 开始   ·   R 收起档案   ·   M 静音"
 	hint.add_theme_font_size_override("font_size", 11)
 	hint.add_theme_color_override("font_color", TEXT_DIM)
 	lv.add_child(hint)
@@ -276,6 +277,21 @@ func _archive_text() -> String:
 	]
 	return "\n".join(lines)
 
+func _audio_music(key: String) -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null and a.has_method("play_music"):
+		a.play_music(key)
+
+func _audio_sfx(key: String) -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null and a.has_method("play_sfx"):
+		a.play_sfx(key)
+
+func _audio_toggle_mute() -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null and a.has_method("toggle_mute"):
+		a.toggle_mute()
+
 func _mode_config(key: String) -> Dictionary:
 	if session != null and session.has_method("config_for"):
 		return session.config_for(key)
@@ -327,6 +343,7 @@ func _button(text: String, tooltip_text: String) -> Button:
 	return b
 
 func _on_pick(key: String) -> void:
+	_audio_sfx("ui_click")
 	_selected = key
 	if session != null:
 		session.select_mode(key)
@@ -352,6 +369,7 @@ func _refresh_cards() -> void:
 			(_best_labels[key] as Label).text = "最佳 %d 波" % best if best > 0 else "最佳 —"
 
 func _on_start() -> void:
+	_audio_sfx("ui_confirm")
 	if session != null:
 		session.select_mode(_selected)
 	Engine.time_scale = 1.0
@@ -362,6 +380,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key := (event as InputEventKey).keycode
+	if key == KEY_M:
+		_audio_toggle_mute()
+		return
 	if key == KEY_1:
 		_on_pick("standard")
 	elif key == KEY_2:

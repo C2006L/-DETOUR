@@ -100,6 +100,7 @@ func _ready() -> void:
 	ui.terrain_cancel_requested.connect(_on_terrain_cancel_requested)
 	ui.route_toggle_requested.connect(_on_route_toggle_requested)
 	ui.menu_requested.connect(_on_menu_requested)
+	_audio_music("battle")
 	_refresh_hud()
 	_recompute_coverage_cache()
 	_notify_platform_ready()
@@ -268,6 +269,7 @@ func _start_wave() -> void:
 	_cancel_terrain_mode()
 	_discard_terrain_preview()
 	wave_index += 1
+	_audio_sfx("wave_start")
 	wave_active = true
 	spawn_queue.clear()
 	var groups: Array = C.WAVES[wave_index - 1]
@@ -286,6 +288,9 @@ func _start_wave() -> void:
 	for t in bosses:
 		spawn_queue.erase(t)
 	spawn_queue.append_array(bosses)
+	if not bosses.is_empty():
+		_audio_sfx("boss_warn")
+		_show_toast("侦测到攻城核心信号 · 本波 BOSS ×%d" % bosses.size())
 	spawn_timer = 0.5
 
 func _finish_wave() -> void:
@@ -307,12 +312,14 @@ func _on_wave_start_requested() -> void:
 func _on_enemy_died(enemy: DetourEnemy) -> void:
 	gold += enemy.reward
 	_kills += 1
+	_audio_sfx("enemy_die", 0.08)
 	spawn_explosion(enemy.global_position, enemy.enemy_type == "mech" or enemy.is_boss)
 	enemies.erase(enemy)
 	enemy.queue_free()
 
 func _on_enemy_reached_core(enemy: DetourEnemy) -> void:
 	core_hp -= enemy.core_damage
+	_audio_sfx("core_hit")
 	leaked += 1
 	_core_pulse = 0.5
 	if guardian != null and is_instance_valid(guardian):
@@ -326,6 +333,9 @@ func _on_enemy_reached_core(enemy: DetourEnemy) -> void:
 
 # ------------------------------------------------------------
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		_audio_toggle_mute()
+		return
 	if game_over:
 		return
 	if event is InputEventMouseButton and event.pressed:
@@ -939,6 +949,7 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 			else:
 				spawn_demolish_effect(C.grid_to_world(cell.x, cell.y, 0.35))
 			_show_toast("废墟拆除 · +%d 金" % C.RUBBLE_REWARD)
+	_audio_sfx("terrain")
 	world.refresh_corridor_roads()
 	world.refresh_route_lines()
 	world.clear_predicted_route()
@@ -1047,11 +1058,13 @@ func _on_build_choice(type: String, slot: int) -> void:
 	if game_over or slot < 0 or slot >= world.build_pads.size() or not C.TOWERS.has(type):
 		return
 	if towers.has(slot):
+		_audio_sfx("error")
 		_show_toast("平台已被占用")
 		return
 	var cfg: Dictionary = C.TOWERS[type]
 	var cost := int(cfg["cost"])
 	if gold < cost:
+		_audio_sfx("error")
 		_show_toast("金币不足")
 		return
 	gold -= cost
@@ -1065,6 +1078,7 @@ func _on_build_choice(type: String, slot: int) -> void:
 	var pad_cell: Vector2i = C.BUILD_CELLS[slot]
 	path_manager.grid.set_tower_occupancy(pad_cell, true)
 	spawn_build_effect(tower.global_position)
+	_audio_sfx("build")
 	_refresh_hud()
 
 func _on_upgrade_requested(slot: int) -> void:
@@ -1073,13 +1087,16 @@ func _on_upgrade_requested(slot: int) -> void:
 	var tower: DetourTower = towers[slot]
 	var cost := tower.upgrade_cost()
 	if cost < 0:
+		_audio_sfx("error")
 		_show_toast("已满级")
 		return
 	if gold < cost:
+		_audio_sfx("error")
 		_show_toast("金币不足")
 		return
 	gold -= cost
 	tower.upgrade()
+	_audio_sfx("upgrade")
 	spawn_build_effect(tower.global_position)
 	_refresh_hud()
 
@@ -1092,6 +1109,7 @@ func _on_sell_requested(slot: int) -> void:
 	towers.erase(slot)
 	path_manager.grid.set_tower_occupancy(C.BUILD_CELLS[slot], false)
 	tower.queue_free()
+	_audio_sfx("sell")
 	_refresh_hud()
 
 func _try_clear_rubble(node: Node3D) -> void:
@@ -1288,11 +1306,33 @@ func _refresh_hud() -> void:
 	ui.set_wall_count(path_manager.grid.wall_count(), C.WALL_LIMIT)
 	world.set_core_health_ratio(float(core_hp) / float(C.CORE_HP))
 
+func _audio_music(key: String) -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null and a.has_method("play_music"):
+		a.play_music(key)
+
+func _audio_sfx(key: String, jitter: float = 0.0) -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null and a.has_method("play_sfx"):
+		a.play_sfx(key, jitter)
+
+func _audio_jingle(key: String) -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null and a.has_method("play_jingle"):
+		a.play_jingle(key)
+
+func _audio_toggle_mute() -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null and a.has_method("toggle_mute"):
+		var muted: bool = a.toggle_mute()
+		_show_toast("音频已静音（M 恢复）" if muted else "音频已开启")
+
 func _show_toast(text: String) -> void:
 	ui.show_toast(text)
 
 func _end_game(victory: bool) -> void:
 	game_over = true
+	_audio_jingle("victory" if victory else "defeat")
 	if guardian != null and is_instance_valid(guardian):
 		guardian.set_outcome(victory)
 	wave_active = false

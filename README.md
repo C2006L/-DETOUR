@@ -1,6 +1,8 @@
+> **V0.7.1 更新**：接入全套**程序合成的 8-bit 像素风音频**（2 首循环 BGM + 2 首结算短曲 + 12 个音效），autoload `AudioDirector` 统一调度，M 键静音。详见 `docs/V0.7.1_AUDIO.md`。
+
 > **V0.7 更新**：新增主界面（模式选择 / 最佳纪录 / 作战档案），入口为 `res://ui/main_menu.tscn`；战斗场景仍是 `res://main.tscn`。详见 `docs/V0.7_MAIN_MENU.md`。
 
-# 改道 DETOUR — V0.6.2 体素塔防（三分支动态改道版）
+# 改道 DETOUR — V0.7.1 体素塔防（三分支动态改道版）
 
 一款使用 **Godot 4.x + GDScript** 开发的 3D 体素塔防游戏。第一关「废弃工厂」，参考《保卫萝卜》的经典塔防循环：建造炮塔 → 敌人出兵 → 自动攻击 → 获得金币 → 升级炮塔 → 下一波 → 保卫核心。
 
@@ -16,8 +18,8 @@
 
 1. 安装 Godot 4.7 或更高版本（需支持 **Compatibility / GL Compatibility** 渲染器）。
 2. 打开 Godot，选择「导入项目」，定位到本目录（含 `project.godot`）。
-3. 打开后直接按 **F5** 或点击播放按钮运行主场景 `res://main.tscn`。
-4. 主场景已设为默认启动场景。
+3. 打开后直接按 **F5** 或点击播放按钮运行，启动场景是主界面 `res://ui/main_menu.tscn`，选好模式点「开始防线」进入战斗 `res://main.tscn`。
+4. 主场景已设为默认启动场景。音频全部为程序合成的 WAV，无外部素材依赖；进游戏即可听到 BGM，按 **M** 静音。
 
 > 项目已配置 `renderer/rendering_method="gl_compatibility"`，兼容 Web 导出与造化平台的浏览器运行环境。
 
@@ -38,6 +40,8 @@
 - **取消地形操作**：**ESC** / **右键** / 预览面板「取消」；开始波次时自动退出地形编辑并清除预览。
 - **暂停**：点击「暂停」按钮或按 **空格键**。
 - **加速**：点击「1×」按钮切换 1× / 2× 速度。
+- **静音**：按 **M** 切换静音（主菜单同样可用），状态栏会提示。
+- **返回主菜单**：结算面板「◀ 返回主菜单」；主界面 **1 / 2 / 3** 选模式、**Enter** 开始、**R** 收起作战档案。
 - **结算**：16 波全部清完显示胜利界面；核心生命降到 0 显示失败界面。点「重新开始」重开一局。
 
 ---
@@ -114,7 +118,8 @@
 
 ```
 新建游戏项目/
-├── main.tscn                      主场景（唯一入口）
+├── main.tscn                      战斗场景（从主界面进入）
+├── ui/main_menu.tscn              V0.7 主界面（模式选择 / 纪录 / 作战档案）
 ├── project.godot                  工程配置
 ├── README.md                      本文档
 ├── preview_map.png                地图预览截图
@@ -132,11 +137,15 @@
 │   ├── detour_tower.gd            炮塔（索敌/旋转/开火/升级/出售）
 │   ├── detour_projectile.gd       子弹与炮弹
 │   ├── detour_ui.gd               V0.2 工业科幻风完整 UI（矢量图标/血条/进度条/结算）
+│   ├── detour_main_menu.gd        V0.7 主界面逻辑（3D 背景/模式卡/纪录/档案）
+│   ├── detour_session.gd          V0.7 会话配置（三模式参数 + 最佳纪录存档）
+│   ├── audio_director.gd          V0.7.1 音频总线（BGM 循环/8 路 SFX 池/静音）
 │   └── detour_main.gd             主控（经济/波次/输入/特效/建造预览/胜负）
 ├── tests/                          持久化自动化测试（入口 run_tests.ps1；含 terrain_cases / smoke_layouts）
 ├── docs/                           V0.3.1 自检、V0.3.2 补充测试、V0.4 实现/地图/测试报告与技术方案
 │                                   V0.4.1–V0.4.3.1 实现/测试/回归/平衡/覆盖/验收报告；screenshots/ 内含真实运行截图
 ├── assets/fonts/                   内嵌字体 DetourSans（含 OFL 许可）
+├── assets/audio/                   V0.7.1 程序合成音频（music/ 2 首 BGM，sfx/ 14 个音效，1.8 MB）
 ├── addons/godot_ai/                Godot AI MCP 插件（用于 AI 辅助开发）
 └── addons/zaohua_platform/         造华平台 Web 发布插件（游戏加载/lifecycle 上报）
 ```
@@ -261,3 +270,31 @@ build-web.cmd "D:\godot\Godot_v4.7.2-stable_win64.exe"
 | Web 浏览器验证 | 渲染 / 输入正常，0 JS 错误 |
 
 > 三布局冒烟原先用 V0.4 的 `(5,7)` 当墙位，在新地图不合法，导致三局跑同一条路线、测试假绿。本轮已改为 `(7,7)` 封中线，并新增布局前置断言（A 中线关 / B 双拆开 / C 建墙重关）。
+
+---
+
+## 十二、V0.7 / V0.7.1 主界面与音频（当前版本）
+
+### V0.7 主界面与三模式
+- `ui/main_menu.tscn` + `scripts/detour_main_menu.gd`：背景是真实 3D 战场（含 Hazard Bot），左侧模式卡 + 最佳纪录 + 开始按钮，右侧作战档案（目标 / 炮塔 / 地形 / 敌人速查）。
+- `DetourSession`（autoload）：标准防线（300 金 / 16 波）、速战演练（420 金 / 8 波 / 准备 8s）、高压围攻（260 金 / 8 核心血 / 敌人 +25% 生命 / 奖励 ×1.15）。纪录存 `user://detour_records.cfg`。
+- 结算面板新增「返回主菜单」；进入战斗仍由 `main.tscn` 承担，会话参数在 `_ready` 里注入，**不改 `DetourConfig` 基线表**。
+
+### V0.7.1 像素风音频
+- 全部音频由 `_tools/generate_audio.py` 用 Python 标准库合成（方波 / 三角波 / 噪声 + ADSR + `tanh` 软限幅），22050 Hz / 16-bit / 单声道，共 1.8 MB：2 首循环 BGM（菜单 A 小调 112 BPM / 战斗 D 小调 144 BPM）、2 首结算短曲、12 个音效。
+- `AudioDirector`（autoload）统一调度：`play_music` 幂等、8 路 SFX 播放器轮询 + 音高抖动、`play_jingle` 接管结算、M 键切 Master 总线静音；`process_mode=ALWAYS` 保证暂停/倍速/切场景不断音；Web 首次交互后自动恢复被浏览器挂起的 AudioContext。
+- 触发点：开波号角、BOSS 预警（本波含攻城核心时额外一条）、敌人死亡、核心被撞、改道成功、建造/升级/出售、操作被拒、胜负短曲、UI 点击。
+
+本轮实测（2026-12-08，Godot 4.7.2-stable）：
+
+| 项目 | 结果 |
+|---|---|
+| `test_runner.gd` | 194 PASS / 0 FAIL（8 项人工 GUI 如实保留） |
+| `v061_bot_audit.gd` | 29 PASS / 0 FAIL |
+| `v07_menu_test.gd` | 21 PASS / 0 FAIL |
+| `v071_audio_test.gd` | **47 PASS / 0 FAIL**（新增） |
+| `smoke_playthrough.gd` / `smoke_layouts.gd` | 6 PASS + 3 PASS / 0 FAIL |
+| 编辑器实跑（MCP） | 菜单 BGM `playing=true`、`loop_end=378000` 帧（@22050 = 17.14s）、`pos` 持续推进、8 路 SFX 池就位 |
+| Web（Chrome CDP） | AudioContext `running` @48kHz、2 个 worklet、pck 20.9 MB、**0 JS 错误** |
+
+> 音频踩坑：Godot 4.7 默认用 QOA 压缩导入 WAV，此时按 `data.size()/bytes_per_frame` 推 `loop_end` 会把 17.14s 的曲子算成 ≈3.5s，音乐会提前跳回开头。已改为 `compress/mode=0` + 按 `get_length()*mix_rate` 求帧数，两种格式下都正确。详见 `docs/V0.7.1_AUDIO.md`。

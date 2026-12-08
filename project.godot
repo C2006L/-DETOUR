@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 Zaohua="*res://addons/zaohua_platform/runtime/zaohua.gd"
+AudioDirector="*res://scripts/audio_director.gd"
 DetourSession="*res://scripts/detour_session.gd"
 
 [display]
