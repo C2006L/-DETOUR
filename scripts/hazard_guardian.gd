@@ -11,7 +11,9 @@ class_name HazardGuardian
 # 不添加任何碰撞体/物理体，不参与寻路、射线拾取与战斗数值。
 # ============================================================
 
-const GLB_SCENE: PackedScene = preload("res://assets/models/hazard_bot/hazard_bot.glb")
+# V1.1.1：切换到贴图重编码的优化副本（原 18.08 MB -> 9.19 MB，几何/材质完全一致）。
+# 原始 hazard_bot.glb 保留不覆盖，可从备份或 Git 回滚。
+const GLB_SCENE: PackedScene = preload("res://assets/models/hazard_bot/hazard_bot_optimized.glb")
 const EMISSION_MASK: Texture2D = preload("res://assets/models/hazard_bot/emission_mask.png")
 const C = preload("res://scripts/detour_config.gd")
 
