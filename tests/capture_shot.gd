@@ -39,7 +39,12 @@ func _initialize() -> void:
 
 func _apply_state(name: String, m) -> void:
 	m.world.set_route_visible(true)
+	# V1.0：默认跳过强化面板，避免历史截图被新 UI 遮挡；专设 10_boost_offer 采集。
+	if name != "10_boost_offer" and m.is_boost_pending():
+		m._skip_boost()
 	match name:
+		"10_boost_offer":
+			m._show_toast("波间强化 · 三选一")
 		"01_original_route":
 			m._show_toast("原始路线 · 37 格 · 按 R 显示/隐藏路线")
 		"02_demolish_preview":

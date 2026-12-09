@@ -43,6 +43,9 @@ func _victory_run() -> void:
 	m._on_wave_start_requested()
 	var frames := 0
 	while not m.game_over and frames < FRAME_CAP:
+		# V1.0：自动化不走强化面板，逐波跳过，保持原有波次节奏。
+		if m.is_boost_pending():
+			m._skip_boost()
 		await process_frame
 		frames += 1
 	_ok(m.game_over and m.wave_index == C.WAVES.size(),
@@ -57,6 +60,8 @@ func _defeat_run() -> void:
 	m._on_wave_start_requested()
 	var frames := 0
 	while not m.game_over and frames < FRAME_CAP:
+		if m.is_boost_pending():
+			m._skip_boost()
 		await process_frame
 		frames += 1
 	_ok(m.game_over and m.core_hp == 0, "SMOKE-5 无塔配置核心失守",

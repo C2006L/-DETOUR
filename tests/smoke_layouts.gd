@@ -79,6 +79,9 @@ func _run_layout(tag: String) -> void:
 	m._start_wave()
 	var frames := 0
 	while frames < 150000 and not m.game_over:
+		# V1.0：自动化逐波跳过强化，保持原有波次节奏。
+		if m.is_boost_pending():
+			m._skip_boost()
 		await process_frame
 		frames += 1
 	var won: bool = m.game_over and m.core_hp > 0

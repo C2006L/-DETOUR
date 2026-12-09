@@ -2,6 +2,7 @@ extends Node3D
 class_name DetourMain
 
 const C = preload("res://scripts/detour_config.gd")
+const BOOSTS = preload("res://scripts/detour_boosts.gd")
 
 var world: DetourWorld
 var path_manager: PathManager
@@ -17,6 +18,15 @@ var session: Node = null
 var wave_active: bool = false
 var game_over: bool = false
 var prep_timer: float = C.PREP_TIME
+
+# V1.0 波间强化：运行时修正只作用于本局，跳过时保持 V0.9 原始数值。
+var boost_mods: Dictionary = {}
+var income_mult: float = 1.0
+var shield_charges: int = 0
+var early_bonus_total: int = 0
+var boosts_taken: int = 0
+var _boost_ids: Array[String] = []
+var _boost_pending: bool = false
 
 var enemies: Array[DetourEnemy] = []
 var towers: Dictionary = {}
@@ -87,6 +97,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	session = get_node_or_null("/root/DetourSession")
 	_apply_session_config()
+	boost_mods = {
+		"damage_mult": 1.0, "rate_mult": 1.0, "range_bonus": 0.0,
+		"splash_bonus": 0.0, "slow_bonus": 0.0, "slow_duration_bonus": 0.0,
+	}
 	path_manager = PathManager.new()
 	path_manager.name = "PathManager"
 	add_child(path_manager)
@@ -123,8 +137,11 @@ func _ready() -> void:
 	ui.terrain_cancel_requested.connect(_on_terrain_cancel_requested)
 	ui.route_toggle_requested.connect(_on_route_toggle_requested)
 	ui.menu_requested.connect(_on_menu_requested)
+	ui.boost_chosen.connect(_choose_boost)
+	ui.boost_skipped.connect(_skip_boost)
 	# V0.9 P2：开局先进入准备期氛围曲，开波时再切 battle / boss。
 	_audio_music("prep")
+	_offer_boosts()
 	_refresh_hud()
 	_recompute_coverage_cache()
 	_notify_platform_ready()
@@ -170,9 +187,11 @@ func _process(delta: float) -> void:
 			e.face_camera(world.main_camera)
 
 	if not wave_active:
-		prep_timer -= delta
-		if prep_timer <= 0.0:
-			_start_wave()
+		# 强化面板打开时冻结准备倒计时，避免玩家还在选卡就被自动开波。
+		if not _boost_pending:
+			prep_timer -= delta
+			if prep_timer <= 0.0:
+				_start_wave()
 	else:
 		_tick_spawns(delta)
 		if spawn_queue.is_empty() and enemies.is_empty():
@@ -291,6 +310,7 @@ func _apply_difficulty_to_enemy(enemy: DetourEnemy) -> void:
 func _start_wave() -> void:
 	if wave_index >= wave_limit or game_over:
 		return
+	_dismiss_boost_panel()
 	# V0.5：战斗期允许改道，开波仅清理未提交预览；地形工具保持可用。
 	_cancel_terrain_mode()
 	_discard_terrain_preview()
@@ -326,20 +346,108 @@ func _finish_wave() -> void:
 	if wave_index >= wave_limit:
 		_end_game(true)
 	else:
-		prep_timer = C.PREP_TIME
+		prep_timer = C.PREP_TIME + float(boost_mods.get("prep_bonus", 0.0))
 		_audio_music("prep")
 		ui.set_terrain_enabled(true)
 		var bonus := C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave_index
 		gold += bonus
 		_show_toast("第 %d 波结束 · 奖励 %d 金" % [wave_index, bonus])
+		_offer_boosts()
 
 func _on_wave_start_requested() -> void:
-	if not wave_active and not game_over and wave_index < wave_limit:
-		_start_wave()
+	if wave_active or game_over or wave_index >= wave_limit:
+		return
+	# 提前开波不再是纯亏：按剩余准备时间给金币，形成"少准备 vs 多赚钱"的取舍。
+	if prep_timer > 0.5:
+		var bonus := mini(roundi(prep_timer * 3.0), 24)
+		gold += bonus
+		early_bonus_total += bonus
+		_show_toast("提前开波 · 奖励 %d 金（准备时间越短越多）" % bonus)
+	_start_wave()
+
+# ------------------------------------------------------------
+# V1.0 波间强化：发牌 / 选择 / 跳过 / 效果结算。
+# 抽卡按波次确定性轮转；跳过或不选时数值与 V0.9 完全一致。
+# ------------------------------------------------------------
+func _offer_boosts() -> void:
+	if game_over or wave_index >= wave_limit or ui == null:
+		return
+	_boost_ids = BOOSTS.choices_for(wave_index + 1)
+	var cards: Array = []
+	for id in _boost_ids:
+		cards.append(BOOSTS.card(id))
+	ui.show_boost_cards(cards, gold)
+	_boost_pending = true
+
+func current_boost_choices() -> Array[String]:
+	return _boost_ids.duplicate()
+
+func is_boost_pending() -> bool:
+	return _boost_pending
+
+func _dismiss_boost_panel() -> void:
+	if ui != null:
+		ui.hide_boost_cards()
+	_boost_pending = false
+	_boost_ids = []
+
+func _skip_boost() -> void:
+	if not _boost_pending:
+		return
+	_dismiss_boost_panel()
+	_show_toast("已跳过本波强化")
+
+func _choose_boost(id: String) -> void:
+	if not _boost_pending or not BOOSTS.CARDS.has(id) or not _boost_ids.has(id):
+		return
+	var card: Dictionary = BOOSTS.card(id)
+	var cost := int(card.get("cost", 0))
+	if gold < cost:
+		_audio_sfx("error")
+		_show_toast("金币不足 · 需要 %d 金" % cost)
+		return
+	gold -= cost
+	boosts_taken += 1
+	_apply_boost(id)
+	_dismiss_boost_panel()
+	_show_toast("已启用「%s」 · -%d 金" % [String(card.get("name", id)), cost])
+	_refresh_hud()
+
+func _apply_boost(id: String) -> void:
+	match id:
+		"overclock":
+			boost_mods["damage_mult"] = float(boost_mods.get("damage_mult", 1.0)) * 1.15
+		"rapid":
+			boost_mods["rate_mult"] = float(boost_mods.get("rate_mult", 1.0)) * 0.88
+		"reach":
+			boost_mods["range_bonus"] = float(boost_mods.get("range_bonus", 0.0)) + 0.4
+		"bounty":
+			income_mult *= 1.25
+		"field_repair":
+			core_hp = mini(core_hp + 2, C.CORE_HP)
+		"shield":
+			shield_charges += 2
+		"extended_prep":
+			boost_mods["prep_bonus"] = float(boost_mods.get("prep_bonus", 0.0)) + 3.0
+		"war_bond":
+			gold += 80
+			income_mult *= 0.9
+		"heavy_splash":
+			boost_mods["splash_bonus"] = float(boost_mods.get("splash_bonus", 0.0)) + 0.4
+		"cryo":
+			boost_mods["slow_bonus"] = float(boost_mods.get("slow_bonus", 0.0)) + 0.1
+			boost_mods["slow_duration_bonus"] = float(boost_mods.get("slow_duration_bonus", 0.0)) + 0.4
+	_apply_run_mods_to_towers()
+
+func _apply_run_mods_to_towers() -> void:
+	for slot in towers:
+		var t: DetourTower = towers[slot]
+		if is_instance_valid(t):
+			t.apply_run_mods(boost_mods)
 
 # ------------------------------------------------------------
 func _on_enemy_died(enemy: DetourEnemy) -> void:
-	gold += enemy.reward
+	gold += maxi(1, roundi(float(enemy.reward) * income_mult))
 	_kills += 1
 	_audio_sfx("enemy_die", 0.08)
 	spawn_explosion(enemy.global_position, enemy.enemy_type == "mech" or enemy.is_boss)
@@ -347,6 +455,13 @@ func _on_enemy_died(enemy: DetourEnemy) -> void:
 	enemy.queue_free()
 
 func _on_enemy_reached_core(enemy: DetourEnemy) -> void:
+	if shield_charges > 0:
+		shield_charges -= 1
+		_show_toast("应急力场抵消核心伤害 · 剩余 %d 次" % shield_charges)
+		leaked += 1
+		enemies.erase(enemy)
+		enemy.queue_free()
+		return
 	core_hp -= enemy.core_damage
 	_audio_sfx("core_hit")
 	leaked += 1
@@ -1337,6 +1452,7 @@ func _on_build_choice(type: String, slot: int) -> void:
 	var pad: Node3D = world.build_pads[slot]
 	tower.global_position = pad.global_position + Vector3(0, 0.14, 0)
 	tower.setup(type, slot, self)
+	tower.apply_run_mods(boost_mods)
 	towers[slot] = tower
 	var pad_cell: Vector2i = C.BUILD_CELLS[slot]
 	path_manager.grid.set_tower_occupancy(pad_cell, true)
@@ -1564,6 +1680,8 @@ func _refresh_hud() -> void:
 		status = "进攻中 · 剩余 %d" % (enemies.size() + spawn_queue.size())
 	else:
 		status = "准备中 %ds" % maxi(0, int(prep_timer))
+	if boosts_taken > 0:
+		status += " · 强化 ×%d" % boosts_taken
 	ui.update_hud(gold, core_hp, wave_index, wave_limit, status)
 	ui.set_current_path_length(path_manager.get_path_length())
 	ui.set_wall_count(path_manager.grid.wall_count(), C.WALL_LIMIT)

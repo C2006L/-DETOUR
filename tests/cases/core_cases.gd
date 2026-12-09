@@ -105,15 +105,18 @@ func run(h) -> void:
 	m.gold = 300
 	var gw: int = m.gold
 	m._on_wave_start_requested()
+	var early_gold: int = int(m.early_bonus_total)
 	h.ok(m.wave_index == 1 and m.wave_active and m.spawn_queue.size() == 8,
 		"T-WAVE-1 第一波开始，队列8个侦察虫", "queue=%d" % m.spawn_queue.size())
+	h.ok(early_gold > 0, "T-WAVE-1b 提前开波给出金币奖励", "+%d" % early_gold)
 	m._on_wave_start_requested()
 	h.ok(m.wave_index == 1 and m.spawn_queue.size() == 8, "T-WAVE-2 连点不重复出兵")
 	m.spawn_queue.clear()
 	h.clear_enemies()
 	await h.step(2)
 	var expect_bonus: int = C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * m.wave_index
-	h.ok(not m.wave_active and absf(m.prep_timer - 12.0) < 0.1 and m.gold == gw + expect_bonus,
+	h.ok(not m.wave_active and absf(m.prep_timer - 12.0) < 0.1
+	   and m.gold == gw + early_gold + expect_bonus,
 		"T-WAVE-3 队列与敌人清空后结算波次+%d金" % expect_bonus,
 		"gold=%d prep=%.2f" % [m.gold, m.prep_timer])
 

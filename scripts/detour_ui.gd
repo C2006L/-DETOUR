@@ -17,6 +17,9 @@ signal route_toggle_requested
 # 建墙/拆废墟 → 炮塔 这个方向原本没有通知，导致两个模式可以同时激活；
 # 有了这个信号，主控才能在选中炮塔的瞬间退出地形模式，实现双向互斥。
 signal build_mode_requested(type: String)
+# V1.0 波间强化：三选一 / 跳过；主控负责结算金币与效果。
+signal boost_chosen(id: String)
+signal boost_skipped
 
 const C = preload("res://scripts/detour_config.gd")
 
@@ -120,6 +123,10 @@ var wave_button: Button
 var build_menu: PanelContainer
 var tower_menu: PanelContainer
 var result_panel: PanelContainer
+var boost_panel: PanelContainer = null
+var _boost_buttons: Array[Button] = []
+var _boost_skip: Button = null
+var _boost_ids: Array[String] = []
 var result_title: Label
 var result_detail: Label
 var selected_slot: int = -1
@@ -175,6 +182,7 @@ func _ready() -> void:
 	_build_build_menu()
 	_build_tower_menu()
 	_build_result_panel()
+	_build_boost_panel()
 	_build_terrain_panel()
 	_build_legend()
 	_build_overlay_panels()
@@ -644,6 +652,96 @@ func _build_result_panel() -> void:
 	back.pressed.connect(menu_requested.emit)
 	vbox.add_child(back)
 
+func _build_boost_panel() -> void:
+	boost_panel = PanelContainer.new()
+	boost_panel.name = "BoostPanel"
+	boost_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	boost_panel.offset_left = 60
+	boost_panel.offset_right = -60
+	boost_panel.offset_top = 88
+	boost_panel.offset_bottom = 242
+	boost_panel.visible = false
+	boost_panel.add_theme_stylebox_override(
+		"panel", _panel_style(Color(0.035, 0.055, 0.07, 0.98), YELLOW, 2, 4))
+	add_child(boost_panel)
+
+	var outer := MarginContainer.new()
+	outer.add_theme_constant_override("margin_left", 12)
+	outer.add_theme_constant_override("margin_right", 12)
+	outer.add_theme_constant_override("margin_top", 8)
+	outer.add_theme_constant_override("margin_bottom", 8)
+	boost_panel.add_child(outer)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	outer.add_child(vbox)
+
+	var title := Label.new()
+	title.name = "BoostTitle"
+	title.text = "战术指令 · 三选一强化"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 17)
+	title.add_theme_color_override("font_color", YELLOW)
+	vbox.add_child(title)
+
+	var hint := Label.new()
+	hint.name = "BoostHint"
+	hint.text = "选择一项立即生效；跳过则本波保持原样"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", TEXT_DIM)
+	vbox.add_child(hint)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(row)
+	for i in range(3):
+		var b := _make_button("—", "选择这张强化卡")
+		b.custom_minimum_size = Vector2(180, 64)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 12)
+		row.add_child(b)
+		_boost_buttons.append(b)
+		b.pressed.connect(_on_boost_card.bind(i))
+
+	var skip_row := HBoxContainer.new()
+	skip_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(skip_row)
+	_boost_skip = _make_button("跳过强化  ›", "不消费金币，直接进入本波")
+	_boost_skip.custom_minimum_size = Vector2(150, 30)
+	_boost_skip.add_theme_font_size_override("font_size", 11)
+	skip_row.add_child(_boost_skip)
+	_boost_skip.pressed.connect(boost_skipped.emit)
+
+func _on_boost_card(index: int) -> void:
+	if index >= 0 and index < _boost_ids.size():
+		boost_chosen.emit(_boost_ids[index])
+
+## cards: [{"id","name","cost","desc","tag"}...]，gold 用于禁用买不起的卡。
+func show_boost_cards(cards: Array, gold: int) -> void:
+	_boost_ids = []
+	for i in range(3):
+		var b: Button = _boost_buttons[i]
+		if i < cards.size():
+			var d: Dictionary = cards[i]
+			var id := String(d.get("id", ""))
+			var cost := int(d.get("cost", 0))
+			_boost_ids.append(id)
+			b.text = "%s\n◆%d · %s" % [String(d.get("name", "")), cost, String(d.get("desc", ""))]
+			b.tooltip_text = "%s｜%s" % [String(d.get("tag", "")), String(d.get("desc", ""))]
+			b.disabled = gold < cost
+		else:
+			b.text = "—"
+			b.disabled = true
+	boost_panel.visible = true
+
+func hide_boost_cards() -> void:
+	boost_panel.visible = false
+	_boost_ids = []
+
+func boost_panel_visible() -> bool:
+	return boost_panel != null and boost_panel.visible
+
 # ============================================================
 # ============================================================
 # V0.4 地形改造 UI：预览面板与工具按钮
@@ -846,6 +944,8 @@ func is_point_over_ui(p: Vector2) -> bool:
 		panels.append(tower_menu)
 	if result_panel and result_panel.visible:
 		panels.append(result_panel)
+	if boost_panel and boost_panel.visible:
+		panels.append(boost_panel)
 	for panel in panels:
 		var ctrl := panel as Control
 		if ctrl != null and ctrl.get_global_rect().has_point(p):

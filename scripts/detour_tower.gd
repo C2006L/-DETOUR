@@ -30,6 +30,30 @@ var on_high_ground: bool = false
 var base_range: float = 4.5
 var base_splash: float = 0.0
 
+# V1.0 波间强化：本局叠加的运行时修正，不写回 DetourConfig 基础数值。
+var run_damage_mult: float = 1.0
+var run_rate_mult: float = 1.0     # <1 表示更快
+var run_range_bonus: float = 0.0
+var run_splash_bonus: float = 0.0
+var run_slow_bonus: float = 0.0
+var run_slow_duration_bonus: float = 0.0
+
+func apply_run_mods(mods: Dictionary) -> void:
+	run_damage_mult = float(mods.get("damage_mult", run_damage_mult))
+	run_rate_mult = float(mods.get("rate_mult", run_rate_mult))
+	run_range_bonus = float(mods.get("range_bonus", run_range_bonus))
+	run_splash_bonus = float(mods.get("splash_bonus", run_splash_bonus))
+	run_slow_bonus = float(mods.get("slow_bonus", run_slow_bonus))
+	run_slow_duration_bonus = float(mods.get("slow_duration_bonus", run_slow_duration_bonus))
+	range = base_range + run_range_bonus
+	splash = base_splash + (run_splash_bonus if base_splash > 0.0 else 0.0)
+	if on_high_ground and splash > 0.0:
+		splash += DetourConfig.HIGH_GROUND_SPLASH_BONUS
+	if detection != null:
+		for c in detection.get_children():
+			if c is CollisionShape3D and (c as CollisionShape3D).shape is SphereShape3D:
+				((c as CollisionShape3D).shape as SphereShape3D).radius = range
+
 # ============================================================
 # V0.5.2 目标锁定（Target Lock）状态机
 # 旧实现每帧调用 _find_target() 重选目标，且“开火”只看冷却不看是否已瞄准：
@@ -221,7 +245,7 @@ func _can_attack(e: DetourEnemy) -> bool:
 func _do_fire(target: DetourEnemy) -> void:
 	_fire(target)
 	shots_fired += 1
-	cooldown = interval / float(DetourConfig.UPGRADE_RATE_MULT[clampi(level - 1, 0, 2)])
+	cooldown = interval * run_rate_mult / float(DetourConfig.UPGRADE_RATE_MULT[clampi(level - 1, 0, 2)])
 	_stall_time = 0.0
 
 # 兼容入口：只做校验并返回当前锁定目标，不再产生"每帧重选"的副作用。
@@ -282,8 +306,8 @@ func _fire(target: DetourEnemy) -> void:
 		# 遍历快照：伤害致命会经 died 信号移除 enemies 元素，直接遍历会漏掉相邻敌人
 		for e in main_ref.enemies.duplicate():
 			if is_instance_valid(e) and e.hp > 0.0 and _in_range(e):
-				e.apply_slow(slow, slow_duration)
-				e.take_damage(damage * float(DetourConfig.UPGRADE_DAMAGE_MULT[level - 1]))
+				e.apply_slow(slow + run_slow_bonus, slow_duration + run_slow_duration_bonus)
+				e.take_damage(damage * run_damage_mult * float(DetourConfig.UPGRADE_DAMAGE_MULT[level - 1]))
 		main_ref.spawn_tesla_effect(global_position, range)
 		_pulse_tesla_core()
 		return
@@ -310,7 +334,8 @@ func _fire(target: DetourEnemy) -> void:
 	main_ref.add_child(proj)
 	proj.global_position = origin
 	proj.setup(target, projectile_speed,
-		damage * float(DetourConfig.UPGRADE_DAMAGE_MULT[level - 1]), splash, main_ref, tower_type == "cannon")
+		damage * run_damage_mult * float(DetourConfig.UPGRADE_DAMAGE_MULT[level - 1]),
+		splash, main_ref, tower_type == "cannon")
 	main_ref.spawn_muzzle_flash(origin, tower_type)
 
 func upgrade_cost() -> int:
