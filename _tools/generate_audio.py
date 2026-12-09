@@ -634,8 +634,24 @@ def sfx_boss_warn(sr: int, frames: int) -> list[float]:
     return finish_sfx(b, sr, frames, SFX_PEAK["boss_warn"])
 
 
+def apply_jingle_tail(buf: list[float], sr: int, start_s: float,
+                      end_s: float) -> None:
+    """结算短曲统一在 end_s 处收束：尾音用升余弦渐隐，其后留静音。
+
+    守护者的胜负动画（失败渐熄 2.5s）与短曲共用同一收束点，
+    避免"画面已经熄灭、音乐还在响"的错位。帧数保持不变。
+    """
+    a = int(start_s * sr)
+    b = min(int(end_s * sr), len(buf))
+    for i in range(a, b):
+        w = 0.5 + 0.5 * math.cos(math.pi * (i - a) / max(1, b - a - 1))
+        buf[i] *= w
+    for i in range(b, len(buf)):
+        buf[i] = 0.0
+
+
 def sfx_victory(sr: int, frames: int) -> list[float]:
-    """C 大调上行 + 温暖铺底，收束但不尖锐。"""
+    """C 大调上行 + 温暖铺底，收束但不尖锐；2.5s 与守护者庆祝同步收尾。"""
     b = _sfx_buf(frames)
     for i, n in enumerate((60, 64, 67, 72, 76, 79)):
         f = midi_hz(n)
@@ -645,11 +661,12 @@ def sfx_victory(sr: int, frames: int) -> list[float]:
         f = midi_hz(n)
         render_sweep(b, sr, 0.90, 1.70, f, f, 0.30, "triangle", 0.14, 1.9)
     apply_echo(b, sr, 0.16, 0.22)
+    apply_jingle_tail(b, sr, 2.05, 2.50)
     return finish_sfx(b, sr, frames, SFX_PEAK["victory"])
 
 
 def sfx_defeat(sr: int, frames: int) -> list[float]:
-    """A 小调下行 + 能源渐熄，与守护者熄灭动画同步。"""
+    """A 小调下行 + 能源渐熄，与守护者 2.5s 熄灭动画同点收束。"""
     b = _sfx_buf(frames)
     rng = RNG(0x44454645)
     for i, n in enumerate((69, 65, 62, 57, 53)):
@@ -659,6 +676,7 @@ def sfx_defeat(sr: int, frames: int) -> list[float]:
     render_sweep(b, sr, 1.35, 1.45, midi_hz(45), midi_hz(42), 0.34, "sine",
                  0.18, 1.55)
     render_band_noise(b, sr, 0.20, 0.55, 0.14, rng, 120.0, 900.0, 0.080, 4.5)
+    apply_jingle_tail(b, sr, 2.05, 2.50)
     return finish_sfx(b, sr, frames, SFX_PEAK["defeat"])
 
 
@@ -879,6 +897,17 @@ def acoustic_issues(out_dir: str, p1: bool = False) -> list[str]:
         if abs(xs[0] - xs[-1]) > 0.10:
             issues.append("%s: 循环边界样本跳变 %.3f（可能爆音）" %
                           (rel, abs(xs[0] - xs[-1])))
+
+    # 结算短曲与守护者动画共用 2.5s 收束点：尾音必须在此后已经消失。
+    for rel in ("sfx/victory", "sfx/defeat"):
+        path = os.path.join(out_dir, *rel.split("/"))
+        if not os.path.isfile(path):
+            continue
+        xs, sr = _read_mono(path)
+        tail = xs[int(2.55 * sr):]
+        if tail and max(abs(x) for x in tail) > 0.012:
+            issues.append("%s: 2.5s 收束点后仍有尾音 %.3f" %
+                          (rel, max(abs(x) for x in tail)))
 
     for rel, _frames, _fn in MANIFEST:
         if not rel.startswith("sfx/"):

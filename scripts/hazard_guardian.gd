@@ -21,6 +21,8 @@ const MODEL_SCALE := 0.66
 const FEET_OFFSET := 0.951266 * MODEL_SCALE
 # 面向核心/相机的常驻朝向（等距相机在 +X+Z 方向）。
 const BASE_YAW := PI * 0.25
+# 失败渐熄与结算短曲共用 2.5s 收束点（generate_audio.py 的 apply_jingle_tail）。
+const DEFEAT_FADE_S := 2.5
 
 enum AnimState { IDLE, HIT, VICTORY, DEFEAT }
 
@@ -127,8 +129,8 @@ func _process(delta: float) -> void:
 			energy = 1.0 + (0.5 + 0.5 * sin(_state_t * 6.5)) * 1.5
 			scan = sin(_state_t * 2.1) * 0.34 * decay
 		AnimState.DEFEAT:
-			# 能源灯在 2.5 秒内逐渐熄灭，机械体静止。
-			var k := clampf(1.0 - _state_t / 2.5, 0.0, 1.0)
+			# 能源灯与失败短曲同在 2.5 秒内收束，机械体静止。
+			var k := clampf(1.0 - _state_t / DEFEAT_FADE_S, 0.0, 1.0)
 			energy = k * k
 			bob = 0.0
 			wobble = 0.0

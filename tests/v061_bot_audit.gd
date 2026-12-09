@@ -89,6 +89,12 @@ func _initialize() -> void:
 		await process_frame
 	var e1: float = m.guardian.emission_value
 	_check(e1 < e0, "失败能源灯渐熄  e0=%.3f e1=%.3f" % [e0, e1])
+	# 与失败短曲共用 2.5s 收束点：到点后能源灯必须完全熄灭。
+	m.guardian._state_t = HazardGuardian.DEFEAT_FADE_S
+	await process_frame
+	_check(m.guardian.emission_value < 0.001,
+	   "失败渐熄 2.5s 与短曲同步  fade=%.1fs e=%.4f" %
+	   [HazardGuardian.DEFEAT_FADE_S, m.guardian.emission_value])
 
 	# --- 核心受击真实链路 ---
 	m.guardian.hit_count = 0

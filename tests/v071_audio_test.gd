@@ -123,6 +123,8 @@ func _run_all() -> void:
 		if w != null:
 			longest_sfx = maxf(longest_sfx, w.get_length())
 	ok(longest_sfx < 1.5, "every sfx under 1.5s", "longest=%.3fs" % longest_sfx)
+	ok(float(sfx["ui_hover"]["db"]) >= -17.0,
+	   "hover cue rebalanced above -17 dB", "%.1f dB" % float(sfx["ui_hover"]["db"]))
 
 	var victory_wav: AudioStream = a.call("_load_stream", String(jingle["victory"]["path"]), false)
 	if victory_wav != null:
@@ -234,10 +236,28 @@ func _run_all() -> void:
 	a.call("play_sfx", "boss_warn")
 	ok(String(duck_player.bus) == "Duck", "boss_warn routes to Duck bus")
 
+	# P3 打磨：同一提示音短时间连发时逐次降幅，避免连杀叠成噪音墙。
+	a.set("_sfx_times", {})
+	var burst_db: Array[float] = []
+	for i in range(3):
+		var idx := int(a.get("_sfx_cursor")) % pool.size()
+		a.call("play_sfx", "enemy_die")
+		burst_db.append(float((pool[idx] as AudioStreamPlayer).volume_db))
+	ok(burst_db[1] < burst_db[0] - 1.0 and burst_db[2] < burst_db[1] - 1.0,
+	   "burst enemy_die attenuates step by step",
+	   "%.1f/%.1f/%.1f dB" % [burst_db[0], burst_db[1], burst_db[2]])
+	ok(burst_db[2] >= float(sfx["enemy_die"]["db"]) + float(a.get("DENSITY_MAX_DB")) - 0.01,
+	   "burst attenuation is capped")
+
 	# 结算短曲：接管并停掉 BGM（含 aux）
 	a.call("play_jingle", "defeat")
 	var jp: AudioStreamPlayer = a.get("_jingle")
 	ok(jp.playing, "defeat jingle plays")
+	ok(is_equal_approx(float(HazardGuardian.DEFEAT_FADE_S), 2.5),
+	   "guardian defeat fade matches jingle tail", "%.1fs" % HazardGuardian.DEFEAT_FADE_S)
+	var defeat_wav: AudioStream = a.call("_load_stream", String(jingle["defeat"]["path"]), false)
+	ok(defeat_wav != null and defeat_wav.get_length() > 2.0 and defeat_wav.get_length() < 5.0,
+	   "defeat jingle 2-5s", "%.2fs" % (defeat_wav.get_length() if defeat_wav != null else -1.0))
 	ok(not mp.playing, "jingle stops bgm")
 	var aux2: AudioStreamPlayer = a.get("_music_aux")
 	ok(aux2 == null or not aux2.playing, "jingle stops crossfade aux")

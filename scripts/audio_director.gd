@@ -11,7 +11,7 @@ const MUSIC := {
 }
 
 const SFX := {
-	"ui_hover": {"path": "res://assets/audio/sfx/ui_hover.wav", "db": -18.0},
+	"ui_hover": {"path": "res://assets/audio/sfx/ui_hover.wav", "db": -16.0},
 	"ui_click": {"path": "res://assets/audio/sfx/ui_click.wav", "db": -11.0},
 	"ui_confirm": {"path": "res://assets/audio/sfx/ui_confirm.wav", "db": -9.0},
 	"build": {"path": "res://assets/audio/sfx/build.wav", "db": -7.0},
@@ -32,6 +32,12 @@ const JINGLE := {
 
 # 只让这两个"信息音"触发侧链 ducking；普通 UI/建造音不压 BGM。
 const DUCK_CUES: Array[String] = ["core_hit", "boss_warn"]
+
+# P3 打磨：高频重复提示音做密度衰减，连杀/快速划过菜单时不会层层叠加。
+const DENSITY_WINDOW_MS := 420
+const DENSITY_STEP_DB := -2.5
+const DENSITY_MAX_DB := -7.0
+const DENSITY_KEYS: Array[String] = ["enemy_die", "ui_hover"]
 
 const BUS_MASTER := "Master"
 const BUS_MUSIC := "Music"
@@ -57,6 +63,7 @@ var _music_aux: AudioStreamPlayer          # 交叉淡入淡出的旧曲声道
 var _jingle: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_cursor := 0
+var _sfx_times: Dictionary = {}             # key -> 最近触发时刻(ms)，密度衰减用
 var _cache: Dictionary = {}
 var _music_key := ""
 var _music_pos := 0.0                # 记住播放头：Web 音频恢复 / 重复请求时从原处续播
@@ -213,12 +220,25 @@ func play_sfx(key: String, pitch_jitter: float = 0.0) -> void:
 	var stream := _load_stream(String(info["path"]), false)
 	if stream == null:
 		return
+	# 连杀 / 快速划菜单：同一提示音在短窗口内重复触发时逐次衰减，
+	# 避免 8 个播放器同时叠加成一层噪音墙。
+	var att_db := 0.0
+	if DENSITY_KEYS.has(key):
+		var now_ms := Time.get_ticks_msec()
+		var times: Array = _sfx_times.get(key, [])
+		var fresh: Array = []
+		for t in times:
+			if now_ms - int(t) <= DENSITY_WINDOW_MS:
+				fresh.append(t)
+		att_db = maxf(DENSITY_MAX_DB, DENSITY_STEP_DB * float(fresh.size()))
+		fresh.append(now_ms)
+		_sfx_times[key] = fresh
 	var p := _sfx_players[_sfx_cursor % _sfx_players.size()]
 	_sfx_cursor += 1
 	# 信息音走 Duck 总线触发侧链；其余走普通 SFX 总线。
 	p.bus = BUS_DUCK if DUCK_CUES.has(key) else BUS_SFX
 	p.stream = stream
-	p.volume_db = float(info.get("db", -8.0))
+	p.volume_db = float(info.get("db", -8.0)) + att_db
 	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	p.play()
 
