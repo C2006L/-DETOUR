@@ -38,6 +38,15 @@ P1 升级（风格 A）
   python _tools/generate_audio.py --p1 --apply    # P1 规格正式替换
   python _tools/generate_audio.py --rate 44100 --stereo --out _tools/generated_hq
                                                   # 阶段 1 实验选项，非默认路径
+
+V0.9 P2 听感修复
+----------------
+  - 菜单曲重建为「整段可循环」：取消开头 2 小节只有 pad 的能量空档，
+    让低音/arp/鼓组从第一小节即以低电平进入，末小节衰减回同一织体；
+    循环点用 0.75 s 的尾音交叠替代 30 ms 淡入。战斗曲不动。
+  - 14 个 SFX + 2 个 Jingle 全部重制：带限扫频、分段噪声、柔性瞬态与
+    逐条峰值目标，去掉 22.05 kHz 下方波蜂鸣与齐峰值造成的刺耳感。
+  - --check/--verify 增加声学体检：首尾静音、直流偏移、削波、循环能量比。
 """
 
 from __future__ import annotations
@@ -82,7 +91,8 @@ STYLE = {
     "menu_peak": 0.82,
     "battle_peak": 0.86,
     "sfx_peak": 0.85,
-    "loop_fade_s": 0.030,     # 循环点交叉淡化，消除硬切 click
+    "loop_fade_s": 0.030,     # 默认循环点淡化（战斗曲沿用 P1 参数）
+    "menu_loop_fade_s": 0.75, # 菜单曲：用尾音交叠代替短淡入，避免循环"喘气"
     "pad_cutoff": 0.035,      # 低通截止系数（每样本，越大越亮）
     "bass_cutoff": 0.11,
     "arp_cutoff": 0.18,
@@ -207,13 +217,93 @@ def apply_echo(buf: list[float], sr: int, delay_s: float, amount: float) -> None
         buf[i] += buf[i - d] * amount
 
 
+def render_sweep(buf: list[float], sr: int, start_s: float, dur_s: float,
+                 f0: float, f1: float, amp: float, wave: str = "sine",
+                 attack: float = 0.004, decay: float = 12.0,
+                 partials: tuple[tuple[float, float], ...] = ((1.0, 1.0),),
+                 cutoff: float = 1.0) -> None:
+    """带限扫频音：相位连续的频率滑移 + 指数包络 + 可选少量谐波。
+
+    SFX 不再直接用裸方波/锯齿做主体：22.05 kHz 下高次谐波会折叠成刺耳
+    噪点。这里只保留少量低次谐波，并按频率归一，听感更接近真实撞击/铃音。
+    """
+    start = int(start_s * sr)
+    n = min(int(dur_s * sr), len(buf) - start)
+    if n <= 0 or f0 <= 0.0 or f1 <= 0.0:
+        return
+    tab = _TABLES[wave]
+    phase = 0.0
+    lp = 0.0
+    k = max(0.001, min(1.0, cutoff))
+    ratio = f1 / f0
+    for i in range(n):
+        t = i / sr
+        env = min(1.0, t / attack) * math.exp(-t * decay)
+        if env > 0.0008:
+            f = f0 * (ratio ** (t / dur_s))
+            x = 0.0
+            for mul, gain in partials:
+                if f * mul < sr * 0.45:  # 折叠保护：不产生别名谐波
+                    x += gain * _osc(phase * mul, tab)
+            lp += k * (x - lp)
+            buf[start + i] += lp * env * amp
+        phase = (phase + f0 * (ratio ** (t / dur_s)) / sr) % 1.0
+
+
+def render_band_noise(buf: list[float], sr: int, start_s: float, dur: float,
+                      amp: float, rng: RNG, f_lo: float, f_hi: float,
+                      attack: float = 0.002, decay: float = 22.0) -> None:
+    """两级一阶滤波的带通噪声：比全白噪声更接近“咔哒/摩擦/气流”。"""
+    start = int(start_s * sr)
+    n = min(int(dur * sr), len(buf) - start)
+    if n <= 0:
+        return
+    a_hi = 1.0 - math.exp(-2.0 * math.pi * min(f_hi, sr * 0.45) / sr)
+    a_lo = 1.0 - math.exp(-2.0 * math.pi * min(f_lo, sr * 0.45) / sr)
+    hi = 0.0
+    lo = 0.0
+    for i in range(n):
+        t = i / sr
+        x = rng.uniform(-1.0, 1.0)
+        hi += a_hi * (x - hi)
+        lo += a_lo * (hi - lo)
+        env = min(1.0, t / attack) * math.exp(-t * decay)
+        buf[start + i] += (hi - lo) * env * amp
+
+
+def finish_sfx(buf: list[float], sr: int, frames: int,
+               peak: float) -> list[float]:
+    """去直流 + 4 ms 首尾淡变（杜绝爆音）+ 按场景设定峰值。"""
+    out = buf[:frames]
+    if not out:
+        return out
+    dc = sum(out) / len(out)
+    if abs(dc) > 1e-6:
+        out = [x - dc for x in out]
+    fade = max(2, int(sr * 0.004))
+    fade = min(fade, len(out) // 4)
+    for i in range(fade):
+        w = i / fade
+        out[i] *= w
+        out[-1 - i] *= w
+    top = max(abs(x) for x in out)
+    if top > 0.0:
+        gain = peak / top
+        out = [x * gain for x in out]
+    return out
+
+
 def finalize(buf: list[float], sr: int, frames: int, loop: bool,
-             peak: float) -> list[float]:
-    """循环点交叉淡化 + 峰值归一。frames 是最终输出帧数。"""
+             peak: float, fade_s: float | None = None) -> list[float]:
+    """循环点交叉淡化 + 峰值归一。frames 是最终输出帧数。
+
+    loop 时 buf[frames:] 是"下一周期开始"的真实延续（pad 尾音等），
+    交叠它而不是淡入静音，循环点才没有能量塌陷。
+    """
     if loop:
-        fade = int(sr * STYLE["loop_fade_s"])
-        fade = min(fade, frames // 8)
-        if fade > 1 and len(buf) >= frames + fade:
+        fade = int(sr * (STYLE["loop_fade_s"] if fade_s is None else fade_s))
+        fade = min(fade, frames // 8, max(0, len(buf) - frames))
+        if fade > 1:
             for i in range(fade):
                 w = i / fade
                 buf[i] = buf[i] * w + buf[frames + i] * (1.0 - w)
@@ -231,41 +321,48 @@ def finalize(buf: list[float], sr: int, frames: int, loop: bool,
 # ---------------------------------------------------------------------------
 
 def render_menu(sr: int) -> list[float]:
-    """主菜单：Am-F-C-G，克制氛围 + 稀疏 arp，8 小节无缝循环。"""
+    """主菜单：Am-F-C-G，8 小节整段循环。
+
+    P1 的问题是前两小节只有 pad，回到循环点时能量骤降 ~3 倍，听感像暂停。
+    现在所有织体从第一小节即以低电平进入，末小节回落到同一密度；
+    pad 跨小节重叠，0.75 s 尾音交叠保证样本级连续。
+    """
     frames = int(round(378000 * sr / LEGACY_RATE))
     beat = 60.0 / STYLE["menu_bpm"]
-    extra = int(sr * STYLE["loop_fade_s"]) + 8
+    fade_s = STYLE["menu_loop_fade_s"]
+    extra = int(sr * (fade_s + 0.4)) + 16
     buf = [0.0] * (frames + extra)
     rng = RNG(0x4D454E55)  # "MENU"
     chords = ([57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62])
+    # 每小节的织体密度：开头/结尾低，中段保持克制但连贯。
+    bass_gain = (0.80, 0.90, 1.0, 1.0, 1.0, 1.0, 0.75, 0.50)
+    arp_gain = (0.75, 0.85, 1.0, 1.0, 1.0, 0.95, 0.70, 0.45)
+    drum_gain = (0.75, 0.85, 1.0, 1.0, 1.0, 1.0, 0.60, 0.35)
     for bar in range(8):
         t0 = bar * 4.0 * beat
         ch = chords[bar % 4]
-        # pad：两个微失谐锯齿，慢起慢落，低通压暗
+        # pad 跨小节叠尾：release 从下一小节之后才结束，不再每 4 拍喘一口气。
         for note in ch:
-            render_osc(buf, sr, t0, 4.0 * beat - 0.02, midi_hz(note - 12), 0.040,
-                       "saw", 0.30, 0.35, 0.78, 0.45, STYLE["pad_cutoff"], 7.0)
-        # sub bass：每拍根音
-        if bar >= 1:
-            for k in range(4):
-                render_osc(buf, sr, t0 + k * beat, beat * 0.90,
-                           midi_hz(ch[0] - 24), 0.17, "triangle",
-                           0.012, 0.30, 0.55, 0.15, STYLE["bass_cutoff"])
-        # arp：八分音符方波 pluck
-        if bar >= 2:
-            for k in range(8):
-                note = ch[k % 3] + 12 + (12 if k == 7 else 0)
-                render_osc(buf, sr, t0 + k * beat * 0.5, beat * 0.44,
-                           midi_hz(note), 0.072, "square",
-                           0.002, 0.10, 0.10, 0.06, STYLE["arp_cutoff"])
-        if bar >= 2:
-            for k in (0, 2):
-                render_kick(buf, sr, t0 + k * beat, 0.40, 0.28)
-            for k in range(8):
-                render_noise(buf, sr, t0 + k * beat * 0.5, 0.040, 0.048,
-                             rng, 55.0, 0.02, True)
+            render_osc(buf, sr, t0, 4.0 * beat + 0.42, midi_hz(note - 12), 0.040,
+                       "saw", 0.25, 0.35, 0.78, 0.55, STYLE["pad_cutoff"], 7.0)
+        # sub bass：每拍根音，第一小节也在，只是音量低。
+        for k in range(4):
+            render_osc(buf, sr, t0 + k * beat, beat * 0.90,
+                       midi_hz(ch[0] - 24), 0.17 * bass_gain[bar], "triangle",
+                       0.012, 0.30, 0.55, 0.15, STYLE["bass_cutoff"])
+        # arp：八分音符 pluck，低电平开场而不是静默两小节。
+        for k in range(8):
+            note = ch[k % 3] + 12 + (12 if k == 7 else 0)
+            render_osc(buf, sr, t0 + k * beat * 0.5, beat * 0.44,
+                       midi_hz(note), 0.072 * arp_gain[bar], "square",
+                       0.002, 0.10, 0.10, 0.06, STYLE["arp_cutoff"])
+        for k in (0, 2):
+            render_kick(buf, sr, t0 + k * beat, 0.40 * drum_gain[bar], 0.28)
+        for k in range(8):
+            render_noise(buf, sr, t0 + k * beat * 0.5, 0.040,
+                         0.048 * drum_gain[bar], rng, 55.0, 0.02, True)
     apply_echo(buf, sr, beat * 0.75, 0.20)
-    return finalize(buf, sr, frames, True, STYLE["menu_peak"])
+    return finalize(buf, sr, frames, True, STYLE["menu_peak"], fade_s)
 
 
 def render_battle(sr: int) -> list[float]:
@@ -316,131 +413,175 @@ def _sfx_buf(frames: int) -> list[float]:
     return [0.0] * frames
 
 
+# 逐条峰值目标：避免旧版"所有音效都归一到 0.85"导致的层级扁平与刺耳。
+SFX_PEAK = {
+    "ui_hover": 0.42, "ui_click": 0.62, "ui_confirm": 0.62,
+    "build": 0.68, "upgrade": 0.62, "sell": 0.60, "terrain": 0.62,
+    "wave_start": 0.72, "enemy_die": 0.65, "core_hit": 0.80,
+    "error": 0.50, "boss_warn": 0.70, "victory": 0.76, "defeat": 0.72,
+}
+
+
 def sfx_ui_hover(sr: int, frames: int) -> list[float]:
+    """极轻的玻璃触点：不再是 880 Hz 尖嘀。"""
     b = _sfx_buf(frames)
-    render_osc(b, sr, 0, frames / sr, midi_hz(81), 0.55, "sine", 0.002, 0.07, 0.08, 0.03)
-    render_osc(b, sr, 0, frames / sr, midi_hz(88), 0.16, "triangle", 0.003, 0.06, 0.06, 0.03)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    rng = RNG(0x484F5645)
+    render_sweep(b, sr, 0, 0.10, 1046.0, 988.0, 0.80, "sine", 0.004, 26.0)
+    render_sweep(b, sr, 0, 0.07, 1568.0, 1480.0, 0.22, "sine", 0.003, 38.0)
+    render_band_noise(b, sr, 0, 0.012, 0.10, rng, 2600.0, 8000.0, 0.001, 120.0)
+    return finish_sfx(b, sr, frames, SFX_PEAK["ui_hover"])
 
 
 def sfx_ui_click(sr: int, frames: int) -> list[float]:
+    """短促机械点击：带通瞬态 + 下滑基音，没有方波边沿。"""
     b = _sfx_buf(frames)
-    render_osc(b, sr, 0, 0.035, 660.0, 0.50, "square", 0.001, 0.02, 0.10, 0.01)
-    render_osc(b, sr, 0.012, 0.075, 330.0, 0.45, "triangle", 0.002, 0.04, 0.20, 0.03)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    rng = RNG(0x434C4943)
+    render_band_noise(b, sr, 0, 0.022, 0.85, rng, 900.0, 4200.0, 0.001, 110.0)
+    render_sweep(b, sr, 0, 0.055, 520.0, 260.0, 0.55, "sine", 0.002, 45.0)
+    return finish_sfx(b, sr, frames, SFX_PEAK["ui_click"])
 
 
 def sfx_ui_confirm(sr: int, frames: int) -> list[float]:
+    """两音上行铃音，柔起柔落。"""
     b = _sfx_buf(frames)
-    render_osc(b, sr, 0, 0.10, midi_hz(72), 0.45, "triangle", 0.002, 0.05, 0.30, 0.03)
-    render_osc(b, sr, 0.09, 0.13, midi_hz(79), 0.50, "sine", 0.002, 0.06, 0.25, 0.04)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    rng = RNG(0x434F4E46)
+    render_sweep(b, sr, 0, 0.14, 660.0, 660.0, 0.65, "sine", 0.005, 16.0,
+                 partials=((1.0, 1.0), (2.0, 0.18)))
+    render_sweep(b, sr, 0.085, 0.135, 990.0, 990.0, 0.55, "sine", 0.004, 14.0,
+                 partials=((1.0, 1.0), (2.0, 0.12)))
+    render_band_noise(b, sr, 0, 0.012, 0.12, rng, 1800.0, 6500.0, 0.001, 120.0)
+    apply_echo(b, sr, 0.06, 0.12)
+    return finish_sfx(b, sr, frames, SFX_PEAK["ui_confirm"])
 
 
 def sfx_build(sr: int, frames: int) -> list[float]:
+    """安装到位：低频落座 + 轻度金属叩击 + 紧凑确认音。"""
     b = _sfx_buf(frames)
     rng = RNG(0x4255494C)
-    render_kick(b, sr, 0, 0.30, 0.16, 90.0)
+    render_sweep(b, sr, 0, 0.13, 145.0, 72.0, 1.00, "sine", 0.003, 22.0)
+    render_band_noise(b, sr, 0, 0.075, 0.45, rng, 240.0, 1900.0, 0.002, 26.0)
     for i, n in enumerate((57, 64, 69)):
-        render_osc(b, sr, 0.03 + i * 0.055, 0.16, midi_hz(n), 0.34, "square",
-                   0.002, 0.08, 0.20, 0.05, 0.30)
-    render_noise(b, sr, 0, 0.05, 0.14, rng, 50.0, 0.08, True)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+        f = midi_hz(n)
+        render_sweep(b, sr, 0.035 + i * 0.045, 0.13, f * 1.02, f, 0.32, "sine",
+                     0.004, 16.0, partials=((1.0, 1.0), (2.0, 0.15)))
+    return finish_sfx(b, sr, frames, SFX_PEAK["build"])
 
 
 def sfx_upgrade(sr: int, frames: int) -> list[float]:
+    """五音上行，薄泛音 + 短尾，不用锯齿蜂鸣。"""
     b = _sfx_buf(frames)
     for i, n in enumerate((60, 64, 67, 72, 76)):
-        render_osc(b, sr, i * 0.045, 0.22, midi_hz(n), 0.30, "saw",
-                   0.002, 0.09, 0.20, 0.08, 0.35, 6.0)
+        f = midi_hz(n)
+        render_sweep(b, sr, i * 0.045, 0.22, f * 0.997, f, 0.42, "sine",
+                     0.005, 11.0, partials=((1.0, 1.0), (2.0, 0.22)))
     apply_echo(b, sr, 0.055, 0.18)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    return finish_sfx(b, sr, frames, SFX_PEAK["upgrade"])
 
 
 def sfx_sell(sr: int, frames: int) -> list[float]:
+    """三音下行，带一点轻脆的回收质感。"""
     b = _sfx_buf(frames)
+    rng = RNG(0x53454C4C)
     for i, n in enumerate((72, 67, 60)):
-        render_osc(b, sr, i * 0.07, 0.18, midi_hz(n), 0.36, "triangle",
-                   0.003, 0.07, 0.25, 0.06)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+        f = midi_hz(n)
+        render_sweep(b, sr, i * 0.065, 0.17, f * 1.01, f, 0.52, "triangle",
+                     0.004, 14.0)
+        render_band_noise(b, sr, i * 0.065, 0.018, 0.10, rng, 2500.0, 7000.0,
+                          0.001, 120.0)
+    return finish_sfx(b, sr, frames, SFX_PEAK["sell"])
 
 
 def sfx_terrain(sr: int, frames: int) -> list[float]:
+    """地形改造：闷响 + 碎石摩擦，不是全白噪声轰鸣。"""
     b = _sfx_buf(frames)
     rng = RNG(0x54455252)
-    render_noise(b, sr, 0, 0.26, 0.40, rng, 9.0, 0.05, False)
-    render_osc(b, sr, 0, 0.28, 110.0, 0.42, "saw", 0.010, 0.12, 0.45, 0.10, 0.09)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    render_sweep(b, sr, 0, 0.20, 110.0, 62.0, 0.95, "sine", 0.006, 13.0)
+    render_band_noise(b, sr, 0, 0.24, 0.75, rng, 140.0, 1100.0, 0.006, 11.0)
+    render_band_noise(b, sr, 0.02, 0.12, 0.25, rng, 600.0, 3200.0, 0.004, 22.0)
+    return finish_sfx(b, sr, frames, SFX_PEAK["terrain"])
 
 
 def sfx_wave_start(sr: int, frames: int) -> list[float]:
+    """开场：低频预警 + 双音上行号角 + 气流尾音，辨识度高但不刺耳。"""
     b = _sfx_buf(frames)
     rng = RNG(0x57415645)
-    render_kick(b, sr, 0, 0.62, 0.36, 60.0)
-    for i, n in enumerate((50, 57, 62, 69)):
-        render_osc(b, sr, 0.05 + i * 0.055, 0.30, midi_hz(n), 0.28, "square",
-                   0.003, 0.10, 0.28, 0.12, 0.30)
-    render_noise(b, sr, 0.42, 0.10, 0.16, rng, 30.0, 0.10, True)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    render_sweep(b, sr, 0, 0.30, 86.0, 52.0, 1.15, "sine", 0.006, 10.0)
+    render_band_noise(b, sr, 0, 0.10, 0.35, rng, 180.0, 2400.0, 0.004, 24.0)
+    for i, (f0, f1) in enumerate(((220.0, 330.0), (330.0, 440.0))):
+        render_sweep(b, sr, 0.08 + i * 0.10, 0.30, f0, f1, 0.50, "sine",
+                     0.020, 7.0, partials=((1.0, 1.0), (2.0, 0.25)))
+    render_band_noise(b, sr, 0.36, 0.16, 0.20, rng, 1200.0, 5200.0, 0.020, 12.0)
+    return finish_sfx(b, sr, frames, SFX_PEAK["wave_start"])
 
 
 def sfx_enemy_die(sr: int, frames: int) -> list[float]:
+    """敌人受击/倒下：短瞬态 + 明显下滑的"泄能"音，连发叠加不糊。"""
     b = _sfx_buf(frames)
     rng = RNG(0x454E454D)
-    render_noise(b, sr, 0, 0.20, 0.55, rng, 16.0, 0.10, True)
-    render_osc(b, sr, 0, 0.10, 320.0, 0.30, "square", 0.001, 0.06, 0.10, 0.04)
-    render_osc(b, sr, 0.06, 0.18, 140.0, 0.32, "triangle", 0.002, 0.09, 0.15, 0.07)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    render_band_noise(b, sr, 0, 0.055, 0.85, rng, 500.0, 4200.0, 0.001, 60.0)
+    render_sweep(b, sr, 0, 0.19, 520.0, 105.0, 0.85, "triangle", 0.002, 17.0,
+                 partials=((1.0, 1.0), (2.0, 0.25)))
+    render_sweep(b, sr, 0.05, 0.16, 260.0, 78.0, 0.35, "sine", 0.004, 20.0)
+    return finish_sfx(b, sr, frames, SFX_PEAK["enemy_die"])
 
 
 def sfx_core_hit(sr: int, frames: int) -> list[float]:
+    """核心受击：深冲击 + 低频残余，留空给侧链 ducking 的信息层。"""
     b = _sfx_buf(frames)
     rng = RNG(0x434F5245)
-    render_kick(b, sr, 0, 0.78, 0.38, 48.0)
-    render_noise(b, sr, 0, 0.13, 0.36, rng, 20.0, 0.08, True)
-    render_osc(b, sr, 0, 0.32, 92.0, 0.34, "saw", 0.002, 0.14, 0.30, 0.14, 0.12)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    render_sweep(b, sr, 0, 0.36, 92.0, 42.0, 1.25, "sine", 0.003, 9.0)
+    render_band_noise(b, sr, 0, 0.12, 0.75, rng, 120.0, 2800.0, 0.001, 26.0)
+    render_sweep(b, sr, 0.02, 0.25, 196.0, 150.0, 0.42, "triangle", 0.004, 12.0,
+                 partials=((1.0, 1.0), (2.0, 0.22)))
+    return finish_sfx(b, sr, frames, SFX_PEAK["core_hit"])
 
 
 def sfx_error(sr: int, frames: int) -> list[float]:
+    """双短音下行，柔和但明确；旧版双失谐方波嗡鸣已移除。"""
     b = _sfx_buf(frames)
-    render_osc(b, sr, 0, frames / sr, 220.0, 0.42, "square", 0.002, 0.06, 0.55, 0.04)
-    render_osc(b, sr, 0, frames / sr, 233.0, 0.38, "square", 0.002, 0.06, 0.55, 0.04)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+    for i, f in enumerate((349.2, 329.6)):
+        render_sweep(b, sr, i * 0.095, 0.09, f, f, 0.60, "sine", 0.004, 12.0,
+                     partials=((1.0, 1.0), (2.0, 0.12)))
+    return finish_sfx(b, sr, frames, SFX_PEAK["error"])
 
 
 def sfx_boss_warn(sr: int, frames: int) -> list[float]:
+    """BOSS 预警：两声低沉上扬警报 + 气流铺底。"""
     b = _sfx_buf(frames)
     rng = RNG(0x424F5353)
     for i, f in enumerate((110.0, 164.8)):
-        render_osc(b, sr, i * 0.10, 0.30, f, 0.44, "saw",
-                   0.010, 0.08, 0.65, 0.09, 0.14, 8.0)
-    render_noise(b, sr, 0, 0.30, 0.14, rng, 9.0, 0.06, False)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+        render_sweep(b, sr, i * 0.10, 0.30, f, f * 1.01, 0.75, "triangle",
+                     0.018, 7.0, partials=((1.0, 1.0), (2.0, 0.28)), cutoff=0.5)
+    render_band_noise(b, sr, 0, 0.30, 0.25, rng, 90.0, 900.0, 0.020, 7.0)
+    return finish_sfx(b, sr, frames, SFX_PEAK["boss_warn"])
 
 
 def sfx_victory(sr: int, frames: int) -> list[float]:
+    """C 大调上行 + 温暖铺底，收束但不尖锐。"""
     b = _sfx_buf(frames)
-    # C 大调上行 + 铺底，收束感
     for i, n in enumerate((60, 64, 67, 72, 76, 79)):
-        render_osc(b, sr, i * 0.16, 0.75, midi_hz(n), 0.26, "saw",
-                   0.010, 0.18, 0.55, 0.30, 0.28, 6.0)
-    for n in (48, 55, 64):
-        render_osc(b, sr, 0.95, 1.70, midi_hz(n), 0.20, "triangle",
-                   0.12, 0.30, 0.75, 0.55, 0.18)
-    apply_echo(b, sr, 0.16, 0.20)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+        f = midi_hz(n)
+        render_sweep(b, sr, i * 0.16, 0.72, f, f, 0.38, "sine", 0.014, 4.0,
+                     partials=((1.0, 1.0), (2.0, 0.20), (3.0, 0.08)))
+    for i, n in enumerate((48, 55, 64)):
+        f = midi_hz(n)
+        render_sweep(b, sr, 0.90, 1.70, f, f, 0.30, "triangle", 0.14, 1.9)
+    apply_echo(b, sr, 0.16, 0.22)
+    return finish_sfx(b, sr, frames, SFX_PEAK["victory"])
 
 
 def sfx_defeat(sr: int, frames: int) -> list[float]:
+    """A 小调下行 + 能源渐熄，与守护者熄灭动画同步。"""
     b = _sfx_buf(frames)
-    # A 小调下行，能源渐熄
+    rng = RNG(0x44454645)
     for i, n in enumerate((69, 65, 62, 57, 53)):
-        render_osc(b, sr, i * 0.28, 0.85, midi_hz(n), 0.25, "saw",
-                   0.020, 0.25, 0.50, 0.45, 0.16, 7.0)
-    render_osc(b, sr, 1.35, 1.45, midi_hz(45), 0.26, "triangle",
-               0.20, 0.40, 0.55, 0.75, 0.09)
-    return finalize(b, sr, frames, False, STYLE["sfx_peak"])
+        f = midi_hz(n)
+        render_sweep(b, sr, i * 0.28, 0.85, f, f * 0.985, 0.34, "triangle",
+                     0.030, 3.2, partials=((1.0, 1.0), (2.0, 0.16)))
+    render_sweep(b, sr, 1.35, 1.45, midi_hz(45), midi_hz(42), 0.34, "sine",
+                 0.18, 1.55)
+    render_band_noise(b, sr, 0.20, 0.55, 0.14, rng, 120.0, 900.0, 0.080, 4.5)
+    return finish_sfx(b, sr, frames, SFX_PEAK["defeat"])
 
 
 # ---------------------------------------------------------------------------
@@ -614,6 +755,89 @@ def director_paths() -> set[str]:
     return set(re.findall(r"res://(assets/audio/[^'\"]+\.(?:wav|ogg))", text))
 
 
+def _read_mono(path: str) -> tuple[list[float], int]:
+    """读成归一化单声道浮点序列（Ogg 借 soundfile，WAV 用标准库）。"""
+    if path.endswith(".ogg"):
+        import soundfile as sf
+        data, sr = sf.read(path, dtype="int16", always_2d=True)
+        return [float(v) / 32768.0 for v in data[:, 0]], int(sr)
+    with wave.open(path, "rb") as w:
+        sr = w.getframerate()
+        ch = w.getnchannels()
+        raw = array("h")
+        raw.frombytes(w.readframes(w.getnframes()))
+        if sys.byteorder != "little":
+            raw.byteswap()
+        if ch == 1:
+            return [float(v) / 32768.0 for v in raw], sr
+        return [float(raw[i]) / 32768.0 for i in range(0, len(raw), ch)], sr
+
+
+def _rms(xs: list[float]) -> float:
+    return math.sqrt(sum(x * x for x in xs) / len(xs)) if xs else 0.0
+
+
+def acoustic_issues(out_dir: str, p1: bool = False) -> list[str]:
+    """声学体检：循环能量/连续性、SFX 峰值层级、直流、爆音与长静音。"""
+    issues: list[str] = []
+    for rel, floor_ratio in (("music/menu_theme", 0.55),
+                             ("music/battle_theme", 0.25)):
+        path = os.path.join(out_dir, *output_name(rel + ".wav", p1).split("/"))
+        if not os.path.isfile(path):
+            continue
+        xs, sr = _read_mono(path)
+        w = sr // 2
+        first = _rms(xs[:w])
+        last = _rms(xs[-w:])
+        ratio = first / last if last > 0.0 else 0.0
+        limit = 2.6 if "menu" in rel else 2.8
+        if not (floor_ratio <= ratio <= limit):
+            issues.append("%s: 循环首尾能量比 %.2f 超出 [%.2f, %.2f]" %
+                          (rel, ratio, floor_ratio, limit))
+        if abs(xs[0] - xs[-1]) > 0.10:
+            issues.append("%s: 循环边界样本跳变 %.3f（可能爆音）" %
+                          (rel, abs(xs[0] - xs[-1])))
+
+    for rel, _frames, _fn in MANIFEST:
+        if not rel.startswith("sfx/"):
+            continue
+        path = os.path.join(out_dir, *rel.split("/"))
+        if not os.path.isfile(path):
+            continue
+        xs, _sr = _read_mono(path)
+        peak = max(abs(x) for x in xs)
+        rms = _rms(xs)
+        dc = sum(xs) / len(xs)
+        if peak > 0.92:
+            issues.append("%s: 峰值 %.2f 接近削波" % (rel, peak))
+        if rms < 0.015:
+            issues.append("%s: RMS %.3f 过低（听不清）" % (rel, rms))
+        if abs(dc) > 0.01:
+            issues.append("%s: 直流偏移 %.3f" % (rel, dc))
+        if abs(xs[0]) > 0.02 or abs(xs[-1]) > 0.02:
+            issues.append("%s: 首尾样本不为零（可能爆音）" % rel)
+        # 最长连续低电平段：短音效里出现长空档同样是"卡一下"。
+        quiet = 0
+        max_quiet = 0
+        for x in xs:
+            quiet = quiet + 1 if abs(x) < 0.006 else 0
+            max_quiet = max(max_quiet, quiet)
+        # 极短点击音的尾部自然衰减允许更长；长音效仍按 25% 卡空档。
+        quiet_limit = 0.45 if len(xs) < 0.15 * _sr_of(path) else 0.25
+        if max_quiet > quiet_limit * len(xs):
+            issues.append("%s: 静音段 %.0f ms 过长" %
+                          (rel, 1000.0 * max_quiet / _sr_of(path)))
+    return issues
+
+
+def _sr_of(path: str) -> int:
+    if path.endswith(".ogg"):
+        import soundfile as sf
+        return int(sf.info(path).samplerate)
+    with wave.open(path, "rb") as w:
+        return w.getframerate()
+
+
 def check_contract(out_dir: str, p1: bool = False) -> list[str]:
     """返回问题列表，空列表表示通过。"""
     issues: list[str] = []
@@ -643,6 +867,7 @@ def check_contract(out_dir: str, p1: bool = False) -> list[str]:
                 issues.append("%s: SFX 采样率异常 %d" % (name, w.getframerate()))
             if w.getnchannels() != 1:
                 issues.append("%s: SFX 应为单声道" % name)
+    issues.extend(acoustic_issues(out_dir, p1))
     return issues
 
 

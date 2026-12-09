@@ -52,6 +52,7 @@ var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_cursor := 0
 var _cache: Dictionary = {}
 var _music_key := ""
+var _music_pos := 0.0                # 记住播放头：Web 音频恢复 / 重复请求时从原处续播
 var _muted := false
 var _fade_tween: Tween = null
 
@@ -137,12 +138,19 @@ func _load_stream(path: String, looped: bool) -> AudioStream:
 func play_music(key: String) -> void:
 	if not MUSIC.has(key):
 		return
-	if _music_key == key and _music.playing:
-		return
 	var info: Dictionary = MUSIC[key]
 	var stream := _load_stream(String(info["path"]), true)
 	if stream == null:
 		return
+	# 同曲重复请求：正在播就幂等；被系统挂起后则从记录的播放头续播，
+	# 不能从头开始——那正是"菜单音乐放一小段又重来"的第二个成因。
+	if _music_key == key and _music.stream != null:
+		if _music.playing:
+			return
+		if _music.stream == stream and _music_pos > 0.05:
+			_music.volume_db = float(info.get("db", -12.0))
+			_music.play(_music_pos)
+			return
 	if _jingle.playing:
 		_jingle.stop()
 	_kill_fade()
@@ -158,12 +166,14 @@ func play_music(key: String) -> void:
 	_music.play()
 	_fade_to(_music, float(info.get("db", -12.0)), FADE_SEC, false)
 	_music_key = key
+	_music_pos = 0.0
 
 func stop_music() -> void:
 	_kill_fade()
 	_music.stop()
 	_music_aux.stop()
 	_music_key = ""
+	_music_pos = 0.0
 
 func play_jingle(key: String) -> void:
 	if not JINGLE.has(key):
@@ -176,6 +186,7 @@ func play_jingle(key: String) -> void:
 	_music.stop()
 	_music_aux.stop()
 	_music_key = ""
+	_music_pos = 0.0
 	_jingle.stream = stream
 	_jingle.volume_db = float(info.get("db", -5.0))
 	_jingle.play()
@@ -227,7 +238,13 @@ func _kill_fade() -> void:
 		_fade_tween.kill()
 	_fade_tween = null
 
+func _process(_delta: float) -> void:
+	if _music != null and _music.playing:
+		_music_pos = _music.get_playback_position()
+
 func _input(_event: InputEvent) -> void:
-	# Web 首次交互前浏览器会挂起 AudioContext；第一次点击/按键后恢复当前 BGM。
+	# Web 首次交互前浏览器会挂起 AudioContext；第一次点击/按键后从原位置恢复 BGM。
 	if _music.stream != null and not _music.playing and _music_key != "" and not _muted:
-		_music.play()
+		var resume_at := mini(maxf(_music_pos, 0.0),
+				maxf(0.0, _music.stream.get_length() - 0.001))
+		_music.play(resume_at)

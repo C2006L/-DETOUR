@@ -71,6 +71,29 @@ func _run_all() -> void:
 		ok(battle_stream.loop, "battle bgm loop enabled")
 		ok(battle_stream.get_length() > 8.0, "battle bgm length is a real loop", "%.2fs" % battle_stream.get_length())
 
+	# --- P2：菜单循环点真实播放 + 导入标记 + 中断续播 ---
+	var imp := FileAccess.open("res://assets/audio/music/menu_theme.ogg.import", FileAccess.READ)
+	if imp != null:
+		ok(imp.get_as_text().contains("loop=true"), "menu ogg importer loop flag enabled")
+		imp.close()
+	a.call("play_music", "menu")
+	var menu_player: AudioStreamPlayer = a.get("_music")
+	menu_player.seek(maxf(0.0, menu_stream.get_length() - 0.25))
+	for i in range(150):
+		await process_frame
+	ok(menu_player.playing, "menu theme keeps playing across loop boundary")
+	# 无头 Dummy 音频不保证实时推进；这里验证 AudioDirector 已记录播放头，
+	# 真实循环连续性交给生成脚本的声学体检 + 人工试听。
+	ok(float(a.get("_music_pos")) > 0.0, "playhead tracked for resume",
+	   "%.2fs" % float(a.get("_music_pos")))
+	menu_player.stop()
+	a.set("_music_pos", 5.0)
+	a.call("play_music", "menu")
+	ok(menu_player.playing, "same-key request resumes suspended menu theme")
+	ok(menu_player.get_playback_position() > 3.0, "resume keeps playhead instead of restarting",
+	   "%.2fs" % menu_player.get_playback_position())
+	a.call("stop_music")
+
 	# Ogg 文件头（确认容器与 44100/stereo 由外部脚本验证，这里检查容器）
 	var f := FileAccess.open(String(music["menu"]["path"]), FileAccess.READ)
 	if f != null:
