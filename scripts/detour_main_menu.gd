@@ -163,6 +163,40 @@ func _build_ui() -> void:
 	hint.add_theme_color_override("font_color", TEXT_DIM)
 	lv.add_child(hint)
 
+	# P3：BGM / SFX 独立音量；写入 user://，M 键静音仍独立作用于 Master。
+	var settings_row := HBoxContainer.new()
+	settings_row.name = "AudioSettings"
+	settings_row.add_theme_constant_override("separation", 14)
+	for spec in [["音乐 BGM", "music"], ["音效 SFX", "sfx"]]:
+		var kind := String(spec[1])
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
+		var cap2 := Label.new()
+		cap2.text = String(spec[0])
+		cap2.add_theme_font_size_override("font_size", 10)
+		cap2.add_theme_color_override("font_color", TEXT_DIM)
+		col.add_child(cap2)
+		var slider_row := HBoxContainer.new()
+		var slider := HSlider.new()
+		slider.name = "%sVolume" % kind.capitalize()
+		slider.min_value = 0.0
+		slider.max_value = 1.0
+		slider.step = 0.05
+		slider.custom_minimum_size = Vector2(150, 18)
+		slider.value = _audio_get_volume(kind)
+		var pct := Label.new()
+		pct.name = "%sVolumeValue" % kind.capitalize()
+		pct.text = "%d%%" % roundi(slider.value * 100.0)
+		pct.add_theme_font_size_override("font_size", 10)
+		pct.add_theme_color_override("font_color", CYAN)
+		pct.custom_minimum_size = Vector2(36, 0)
+		slider.value_changed.connect(_on_volume_slider.bind(kind, pct))
+		slider_row.add_child(slider)
+		slider_row.add_child(pct)
+		col.add_child(slider_row)
+		settings_row.add_child(col)
+	lv.add_child(settings_row)
+
 	var right := PanelContainer.new()
 	right.name = "ArchivePanel"
 	right.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
@@ -291,6 +325,25 @@ func _audio_toggle_mute() -> void:
 	var a := get_node_or_null("/root/AudioDirector")
 	if a != null and a.has_method("toggle_mute"):
 		a.toggle_mute()
+
+func _audio_get_volume(kind: String) -> float:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a == null:
+		return 1.0
+	if kind == "music" and a.has_method("get_music_volume"):
+		return float(a.call("get_music_volume"))
+	if kind == "sfx" and a.has_method("get_sfx_volume"):
+		return float(a.call("get_sfx_volume"))
+	return 1.0
+
+func _on_volume_slider(value: float, kind: String, pct: Label) -> void:
+	var a := get_node_or_null("/root/AudioDirector")
+	if a != null:
+		if kind == "music" and a.has_method("set_music_volume"):
+			a.call("set_music_volume", value)
+		elif kind == "sfx" and a.has_method("set_sfx_volume"):
+			a.call("set_sfx_volume", value)
+	pct.text = "%d%%" % roundi(value * 100.0)
 
 func _mode_config(key: String) -> Dictionary:
 	if session != null and session.has_method("config_for"):

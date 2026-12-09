@@ -123,7 +123,8 @@ func _ready() -> void:
 	ui.terrain_cancel_requested.connect(_on_terrain_cancel_requested)
 	ui.route_toggle_requested.connect(_on_route_toggle_requested)
 	ui.menu_requested.connect(_on_menu_requested)
-	_audio_music("battle")
+	# V0.9 P2：开局先进入准备期氛围曲，开波时再切 battle / boss。
+	_audio_music("prep")
 	_refresh_hud()
 	_recompute_coverage_cache()
 	_notify_platform_ready()
@@ -314,6 +315,7 @@ func _start_wave() -> void:
 	for t in bosses:
 		spawn_queue.erase(t)
 	spawn_queue.append_array(bosses)
+	_audio_music("boss" if not bosses.is_empty() else "battle")
 	if not bosses.is_empty():
 		_audio_sfx("boss_warn")
 		_show_toast("侦测到攻城核心信号 · 本波 BOSS ×%d" % bosses.size())
@@ -325,6 +327,7 @@ func _finish_wave() -> void:
 		_end_game(true)
 	else:
 		prep_timer = C.PREP_TIME
+		_audio_music("prep")
 		ui.set_terrain_enabled(true)
 		var bonus := C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave_index
 		gold += bonus

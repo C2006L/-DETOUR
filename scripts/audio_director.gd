@@ -5,7 +5,9 @@ extends Node
 
 const MUSIC := {
 	"menu": {"path": "res://assets/audio/music/menu_theme.ogg", "db": -13.0},
+	"prep": {"path": "res://assets/audio/music/prep_theme.ogg", "db": -14.0},
 	"battle": {"path": "res://assets/audio/music/battle_theme.ogg", "db": -11.0},
+	"boss": {"path": "res://assets/audio/music/boss_theme.ogg", "db": -9.0},
 }
 
 const SFX := {
@@ -45,6 +47,11 @@ const DUCK_RATIO := 3.0
 const DUCK_ATTACK_US := 3000.0
 const DUCK_RELEASE_MS := 250.0
 
+# P3：用户音量设置（线性 0~1），与 M 键静音（Master 总线）互不覆盖。
+const SETTINGS_PATH := "user://detour_audio.cfg"
+const DEFAULT_MUSIC_VOLUME := 0.80
+const DEFAULT_SFX_VOLUME := 0.90
+
 var _music: AudioStreamPlayer
 var _music_aux: AudioStreamPlayer          # 交叉淡入淡出的旧曲声道
 var _jingle: AudioStreamPlayer
@@ -55,10 +62,14 @@ var _music_key := ""
 var _music_pos := 0.0                # 记住播放头：Web 音频恢复 / 重复请求时从原处续播
 var _muted := false
 var _fade_tween: Tween = null
+var _music_volume := DEFAULT_MUSIC_VOLUME
+var _sfx_volume := DEFAULT_SFX_VOLUME
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_buses()
+	_load_settings()
+	_apply_bus_volumes()
 	_music = _make_player("Music", -12.0, BUS_MUSIC)
 	_music_aux = _make_player("MusicAux", FADE_SILENT_DB, BUS_MUSIC)
 	_jingle = _make_player("Jingle", -5.0, BUS_SFX)
@@ -79,6 +90,10 @@ func _setup_buses() -> void:
 	_add_bus_if_missing(BUS_MUSIC)
 	_add_bus_if_missing(BUS_SFX)
 	_add_bus_if_missing(BUS_DUCK)
+	# Duck 先汇入 Sfx，让 SFX 音量滑条同时作用于信息音；侧链仍取 Duck 的原始信号。
+	var di := AudioServer.get_bus_index(BUS_DUCK)
+	if di >= 0:
+		AudioServer.set_bus_send(di, BUS_SFX)
 	# Music 上的压缩器以 Duck 总线为侧链：core_hit / boss_warn 触发时 BGM 让位。
 	var mi := AudioServer.get_bus_index(BUS_MUSIC)
 	if mi >= 0 and AudioServer.get_bus_effect_count(mi) == 0:
@@ -206,6 +221,50 @@ func play_sfx(key: String, pitch_jitter: float = 0.0) -> void:
 	p.volume_db = float(info.get("db", -8.0))
 	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	p.play()
+
+# --- P3：音量设置（滑条 0~1，写入 user://；静音仍由 Master 总线独立控制） ---
+func set_music_volume(value: float) -> void:
+	_music_volume = clampf(value, 0.0, 1.0)
+	_apply_bus_volumes()
+	_save_settings()
+
+func get_music_volume() -> float:
+	return _music_volume
+
+func set_sfx_volume(value: float) -> void:
+	_sfx_volume = clampf(value, 0.0, 1.0)
+	_apply_bus_volumes()
+	_save_settings()
+
+func get_sfx_volume() -> float:
+	return _sfx_volume
+
+func _apply_bus_volumes() -> void:
+	_set_bus_gain(BUS_MUSIC, _music_volume)
+	_set_bus_gain(BUS_SFX, _sfx_volume)
+
+func _set_bus_gain(bus_name: String, linear: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		return
+	# 0 用 -80 dB 而不是 -inf，避免部分后端的总线计算异常。
+	var db := linear_to_db(maxf(linear, 0.00001))
+	AudioServer.set_bus_volume_db(idx, db)
+
+func _load_settings() -> void:
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	_music_volume = clampf(float(cfg.get_value("audio", "music", DEFAULT_MUSIC_VOLUME)), 0.0, 1.0)
+	_sfx_volume = clampf(float(cfg.get_value("audio", "sfx", DEFAULT_SFX_VOLUME)), 0.0, 1.0)
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music", _music_volume)
+	cfg.set_value("audio", "sfx", _sfx_volume)
+	cfg.save(SETTINGS_PATH)
 
 func toggle_mute() -> bool:
 	_muted = not _muted

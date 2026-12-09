@@ -88,8 +88,12 @@ STYLE = {
     "name": "dark-industrial-synth",
     "menu_bpm": 112,
     "battle_bpm": 144,
+    "prep_bpm": 96,
+    "boss_bpm": 156,
     "menu_peak": 0.82,
     "battle_peak": 0.86,
+    "prep_peak": 0.72,
+    "boss_peak": 0.88,
     "sfx_peak": 0.85,
     "loop_fade_s": 0.030,     # 默认循环点淡化（战斗曲沿用 P1 参数）
     "menu_loop_fade_s": 0.75, # 菜单曲：用尾音交叠代替短淡入，避免循环"喘气"
@@ -405,6 +409,80 @@ def render_battle(sr: int) -> list[float]:
     return finalize(buf, sr, frames, True, STYLE["battle_peak"])
 
 
+def render_prep(sr: int) -> list[float]:
+    """准备期：Am-F-C-G / 96 BPM，低强度脉冲 + 远处 arp，留出规划空间。"""
+    frames = int(round(441000 * sr / LEGACY_RATE))
+    beat = 60.0 / STYLE["prep_bpm"]
+    fade_s = 0.60
+    extra = int(sr * (fade_s + 0.4)) + 16
+    buf = [0.0] * (frames + extra)
+    rng = RNG(0x50524550)  # "PREP"
+    chords = ([57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62])
+    gains = (0.86, 0.92, 1.0, 0.94, 1.0, 0.92, 0.96, 0.88)
+    for bar in range(8):
+        t0 = bar * 4.0 * beat
+        ch = chords[bar % 4]
+        g = gains[bar]
+        for note in ch:
+            render_osc(buf, sr, t0, 4.0 * beat + 0.40, midi_hz(note - 12), 0.046,
+                       "saw", 0.40, 0.40, 0.72, 0.52, STYLE["pad_cutoff"], 8.0)
+        for k in (0, 2):
+            render_osc(buf, sr, t0 + k * beat, beat * 1.55,
+                       midi_hz(ch[0] - 24), 0.17 * g, "triangle",
+                       0.030, 0.36, 0.55, 0.24, STYLE["bass_cutoff"])
+        for k in (0, 2, 4, 6):
+            note = ch[(k // 2) % 3] + 12
+            render_osc(buf, sr, t0 + k * beat * 0.5, beat * 0.70,
+                       midi_hz(note), 0.050 * g, "square",
+                       0.010, 0.20, 0.14, 0.16, STYLE["arp_cutoff"] * 0.7)
+        render_kick(buf, sr, t0, 0.30 * g, 0.30)
+        render_noise(buf, sr, t0 + 2 * beat, 0.05, 0.030 * g,
+                     rng, 80.0, 0.015, True)
+    apply_echo(buf, sr, beat, 0.16)
+    return finalize(buf, sr, frames, True, STYLE["prep_peak"], fade_s)
+
+
+def render_boss(sr: int) -> list[float]:
+    """BOSS：Dm-Bb-F-C / 156 BPM，密集低音 + 警报式高音 + 重鼓，8 小节循环。"""
+    frames = int(round(271385 * sr / LEGACY_RATE))
+    beat = 60.0 / STYLE["boss_bpm"]
+    fade_s = 0.50
+    extra = int(sr * (fade_s + 0.4)) + 16
+    buf = [0.0] * (frames + extra)
+    rng = RNG(0x424F5353)  # "BOSS"
+    chords = ([50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55])
+    for bar in range(8):
+        t0 = bar * 4.0 * beat
+        ch = chords[bar % 4]
+        for note in ch:
+            render_osc(buf, sr, t0, 4.0 * beat + 0.35, midi_hz(note - 12), 0.038,
+                       "saw", 0.10, 0.25, 0.70, 0.32, STYLE["pad_cutoff"] * 1.6, 11.0)
+        for k in range(8):
+            render_osc(buf, sr, t0 + k * beat * 0.5, beat * 0.44,
+                       midi_hz(ch[0] - 24), 0.24, "saw",
+                       0.003, 0.14, 0.58, 0.07, STYLE["bass_cutoff"], 6.0)
+        for k in range(16):
+            note = ch[k % 3] + 12 + (12 if k in (7, 15) else 0)
+            render_osc(buf, sr, t0 + k * beat * 0.25, beat * 0.22,
+                       midi_hz(note), 0.065, "square",
+                       0.001, 0.07, 0.08, 0.04, STYLE["arp_cutoff"] * 1.4)
+        for k in range(4):
+            render_kick(buf, sr, t0 + k * beat, 0.60 if k in (0, 2) else 0.48, 0.27)
+        for k in (1, 3):
+            render_noise(buf, sr, t0 + k * beat, 0.12, 0.24, rng, 22.0, 0.12, True)
+            render_osc(buf, sr, t0 + k * beat, 0.10, 185.0, 0.11, "triangle",
+                       0.001, 0.06, 0.05, 0.04)
+        for k in range(8):
+            render_noise(buf, sr, t0 + k * beat * 0.5, 0.030, 0.085,
+                         rng, 70.0, 0.015, True)
+        # 每两小节一次的低频警报滑音，强化 BOSS 压迫感。
+        if bar % 2 == 0:
+            render_osc(buf, sr, t0, 1.6 * beat, 82.0, 0.14, "triangle",
+                       0.08, 0.30, 0.60, 0.30, STYLE["bass_cutoff"] * 0.8)
+    apply_echo(buf, sr, beat * 0.5, 0.12)
+    return finalize(buf, sr, frames, True, STYLE["boss_peak"], fade_s)
+
+
 # ---------------------------------------------------------------------------
 # SFX：保持原有功能/时长，替换为风格 A 音色
 # ---------------------------------------------------------------------------
@@ -592,6 +670,8 @@ def sfx_defeat(sr: int, frames: int) -> list[float]:
 MANIFEST = (
     ("music/menu_theme.wav", 378000, render_menu),
     ("music/battle_theme.wav", 294000, render_battle),
+    ("music/prep_theme.wav", 441000, render_prep),
+    ("music/boss_theme.wav", 271385, render_boss),
     ("sfx/ui_hover.wav", 2646, sfx_ui_hover),
     ("sfx/ui_click.wav", 1984, sfx_ui_click),
     ("sfx/ui_confirm.wav", 4851, sfx_ui_confirm),
@@ -781,7 +861,9 @@ def acoustic_issues(out_dir: str, p1: bool = False) -> list[str]:
     """声学体检：循环能量/连续性、SFX 峰值层级、直流、爆音与长静音。"""
     issues: list[str] = []
     for rel, floor_ratio in (("music/menu_theme", 0.55),
-                             ("music/battle_theme", 0.25)):
+                             ("music/battle_theme", 0.25),
+                             ("music/prep_theme", 0.35),
+                             ("music/boss_theme", 0.35)):
         path = os.path.join(out_dir, *output_name(rel + ".wav", p1).split("/"))
         if not os.path.isfile(path):
             continue
@@ -948,7 +1030,7 @@ def main() -> int:
             return 2
 
     if args.apply:
-        print("注意：即将覆盖 %s 下 16 个正式音频资源。" % AUDIO_ROOT)
+        print("注意：即将覆盖 %s 下 %d 个正式音频资源。" % (AUDIO_ROOT, len(MANIFEST)))
         args.out = AUDIO_ROOT
 
     print("生成到: %s | %s | 风格=%s"
@@ -966,8 +1048,8 @@ def main() -> int:
         if diffs:
             print("VERIFY FAIL | 非确定性输出: " + ", ".join(diffs))
             return 1
-        print("VERIFY PASS | 两次独立生成音频内容一致（16/16 解码 PCM SHA-256 匹配；"
-              "WAV 为字节哈希，Ogg 忽略容器随机 serial）")
+        print("VERIFY PASS | 两次独立生成音频内容一致（%d/%d 解码 PCM SHA-256 匹配；"
+              "WAV 为字节哈希，Ogg 忽略容器随机 serial）" % (len(hashes), len(hashes)))
 
     issues = check_contract(args.out, args.p1)
     if issues:

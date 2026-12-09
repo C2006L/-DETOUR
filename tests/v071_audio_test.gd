@@ -33,7 +33,7 @@ func _run_all() -> void:
 	var music: Dictionary = a.get("MUSIC")
 	var sfx: Dictionary = a.get("SFX")
 	var jingle: Dictionary = a.get("JINGLE")
-	ok(music.size() == 2, "music table has 2 themes", "keys=%s" % [music.keys()])
+	ok(music.size() == 4, "music table has 4 themes", "keys=%s" % [music.keys()])
 	ok(sfx.size() == 12, "sfx table has 12 cues", "keys=%d" % sfx.size())
 	ok(jingle.size() == 2, "jingle table has victory/defeat")
 	ok(a.has_method("has_stream"), "has_stream api present")
@@ -70,6 +70,13 @@ func _run_all() -> void:
 	if battle_stream is AudioStreamOggVorbis:
 		ok(battle_stream.loop, "battle bgm loop enabled")
 		ok(battle_stream.get_length() > 8.0, "battle bgm length is a real loop", "%.2fs" % battle_stream.get_length())
+	for key in ["prep", "boss"]:
+		var st: AudioStream = a.call("_load_stream", String(music[key]["path"]), true)
+		ok(st is AudioStreamOggVorbis, "%s bgm is AudioStreamOggVorbis" % key)
+		if st is AudioStreamOggVorbis:
+			ok((st as AudioStreamOggVorbis).loop, "%s bgm loop enabled" % key)
+			ok(st.get_length() > 8.0 and st.get_length() < 40.0,
+			   "%s bgm length is a real loop" % key, "%.2fs" % st.get_length())
 
 	# --- P2：菜单循环点真实播放 + 导入标记 + 中断续播 ---
 	var imp := FileAccess.open("res://assets/audio/music/menu_theme.ogg.import", FileAccess.READ)
@@ -146,6 +153,33 @@ func _run_all() -> void:
 				ok(str(comp.sidechain) == StringName("Duck") or str(comp.sidechain) == "Duck",
 				   "compressor sidechain is Duck bus", "sidechain=%s" % str(comp.sidechain))
 				ok(comp.ratio > 1.0, "compressor ratio is active", "%.1f" % comp.ratio)
+
+	# --- P3：独立音量 + 持久化 + 静音独立 ---
+	var di := AudioServer.get_bus_index("Duck")
+	ok(di >= 0 and String(AudioServer.get_bus_send(di)) == "Sfx",
+	   "duck bus feeds sfx bus so volume slider covers info cues")
+	ok(a.has_method("set_music_volume") and a.has_method("set_sfx_volume"),
+	   "volume api present")
+	var old_music: float = float(a.call("get_music_volume"))
+	var old_sfx: float = float(a.call("get_sfx_volume"))
+	a.call("set_music_volume", 0.35)
+	a.call("set_sfx_volume", 0.50)
+	ok(is_equal_approx(float(a.call("get_music_volume")), 0.35), "music volume setter works")
+	ok(is_equal_approx(float(a.call("get_sfx_volume")), 0.50), "sfx volume setter works")
+	var mb := AudioServer.get_bus_index("Music")
+	var sb := AudioServer.get_bus_index("Sfx")
+	ok(absf(AudioServer.get_bus_volume_db(mb) - linear_to_db(0.35)) < 0.2,
+	   "music bus gain follows slider", "%.1f dB" % AudioServer.get_bus_volume_db(mb))
+	ok(absf(AudioServer.get_bus_volume_db(sb) - linear_to_db(0.50)) < 0.2,
+	   "sfx bus gain follows slider", "%.1f dB" % AudioServer.get_bus_volume_db(sb))
+	ok(not AudioServer.is_bus_mute(0), "volume change does not toggle mute")
+	var cfg := ConfigFile.new()
+	ok(cfg.load("user://detour_audio.cfg") == OK, "audio settings file written")
+	ok(is_equal_approx(float(cfg.get_value("audio", "music", -1.0)), 0.35)
+	   and is_equal_approx(float(cfg.get_value("audio", "sfx", -1.0)), 0.50),
+	   "audio settings persisted")
+	a.call("set_music_volume", old_music)
+	a.call("set_sfx_volume", old_sfx)
 
 	# --- 播放状态机 ---
 	a.call("play_music", "battle")
@@ -234,8 +268,8 @@ func _run_all() -> void:
 	var main := current_scene
 	ok(main != null, "battle scene loaded")
 	if main != null:
-		ok(String(a.call("current_music")) == "battle", "battle scene requests battle bgm")
-		ok(mp.playing, "battle bgm actually playing")
+		ok(String(a.call("current_music")) == "prep", "battle scene starts in prep bgm")
+		ok(mp.playing, "prep bgm actually playing")
 		main.set("gold", 0)
 		var before: int = int(a.get("_sfx_cursor"))
 		main.call("_on_build_choice", "cannon", 0)
@@ -247,10 +281,15 @@ func _run_all() -> void:
 		main.set("wave_index", 0)
 		main.call("_start_wave")
 		ok(int(a.get("_sfx_cursor")) == mid + 1, "normal wave pushes only the start cue")
+		ok(String(a.call("current_music")) == "battle", "normal wave switches to battle bgm")
 		mid = int(a.get("_sfx_cursor"))
 		main.set("wave_index", 7)
 		main.call("_start_wave")
 		ok(int(a.get("_sfx_cursor")) == mid + 2, "boss wave adds a warn cue on top of start")
+		ok(String(a.call("current_music")) == "boss", "boss wave switches to boss bgm")
+		main.set("wave_index", 1)
+		main.call("_finish_wave")
+		ok(String(a.call("current_music")) == "prep", "wave clear returns to prep bgm")
 		main.set("wave_index", 7)
 
 	_report()
