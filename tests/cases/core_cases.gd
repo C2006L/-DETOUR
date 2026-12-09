@@ -22,9 +22,14 @@ func run(h) -> void:
 		m.enemies[i].global_position = center + offsets[i]
 		m.enemies[i].hp = 20.0
 	var g0: int = m.gold
+	# V1.1：每只敌人按自己所在分支的赏金倍率结算，期望值由运行时数据推导。
+	var expect_aoe := 0
+	for e in m.enemies:
+		expect_aoe += int(round(10.0 * e.bounty_mult * m._wall_bounty_mult()))
 	m.explode_at(center, 1.4, 28.0)
 	h.ok(m.enemies.is_empty(), "T-AOE-1 爆炸同杀4敌全部移出数组", "剩余 %d" % m.enemies.size())
-	h.ok(m.gold == g0 + 40, "T-AOE-2 单个侦察虫10金，4敌共40金", "%d -> %d" % [g0, m.gold])
+	h.ok(m.gold == g0 + expect_aoe,
+	   "T-AOE-2 四敌逐个按路线赏金结算", "%d -> %d (expect +%d)" % [g0, m.gold, expect_aoe])
 	h.clear_enemies()
 
 	# --------------------------------------------------------
@@ -34,11 +39,13 @@ func run(h) -> void:
 	var died_count := [0]
 	e.died.connect(func(_enemy): died_count[0] += 1)
 	var g1: int = m.gold
+	var expect_die := int(round(10.0 * e.bounty_mult * m._wall_bounty_mult()))
 	e.take_damage(100.0)
 	e.take_damage(100.0)
 	e.take_damage(100.0)
 	h.ok(died_count[0] == 1, "T-DIE-1 多次致命伤只发一次 died", "count=%d" % died_count[0])
-	h.ok(m.gold == g1 + 10, "T-DIE-2 重复死亡不重复奖励", "%d -> %d" % [g1, m.gold])
+	h.ok(m.gold == g1 + expect_die,
+	   "T-DIE-2 重复死亡不重复奖励", "%d -> %d (expect +%d)" % [g1, m.gold, expect_die])
 	h.clear_enemies()
 
 	# --------------------------------------------------------

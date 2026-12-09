@@ -34,6 +34,7 @@ var _anim_time: float = 0.0
 var _flash_timer: float = 0.0
 var path_manager: PathManager
 var route_key: String = "north"   # V0.5：该敌人所走的分支，供动态重寻路使用
+var bounty_mult: float = 1.0      # V1.1：当前分支的击杀赏金倍率，改道时同步更新
 
 # 血条专用 unshaded 材质缓存：不受场景光照影响，避免暗场景把血量压成黑色
 static var _hp_bar_mats: Dictionary = {}

@@ -288,9 +288,19 @@ func _spawn_enemy(type: String) -> void:
 		points = path_manager.get_points()  # 极端兜底
 	enemy.setup(type, points, path_manager, route_key)
 	_apply_difficulty_to_enemy(enemy)
+	enemy.bounty_mult = _bounty_for_route(route_key)
 	enemy.died.connect(_on_enemy_died)
 	enemy.reached_core.connect(_on_enemy_reached_core)
 	enemies.append(enemy)
+
+# V1.1：路线赏金倍率。中线高风险高收益，北/南线按长度小幅补偿。
+func _bounty_for_route(key: String) -> float:
+	return float(C.ROUTE_BOUNTY.get(key, 1.0))
+
+# 墙体导流奖金：已建墙把敌人赶到集中火力区，全员击杀赏金上浮（有上限）。
+func _wall_bounty_mult() -> float:
+	var n: int = int(path_manager.grid.wall_count())
+	return 1.0 + minf(float(n) * float(C.WALL_BOUNTY_PER_WALL), float(C.WALL_BOUNTY_CAP))
 
 func _apply_difficulty_to_enemy(enemy: DetourEnemy) -> void:
 	if session == null or not session.has_method("config"):
@@ -447,7 +457,8 @@ func _apply_run_mods_to_towers() -> void:
 
 # ------------------------------------------------------------
 func _on_enemy_died(enemy: DetourEnemy) -> void:
-	gold += maxi(1, roundi(float(enemy.reward) * income_mult))
+	var bounty := enemy.bounty_mult * income_mult * _wall_bounty_mult()
+	gold += maxi(1, roundi(float(enemy.reward) * bounty))
 	_kills += 1
 	_audio_sfx("enemy_die", 0.08)
 	spawn_explosion(enemy.global_position, enemy.enemy_type == "mech" or enemy.is_boss)
@@ -1305,20 +1316,24 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 				if Vector2(e.global_position.x - cell_world.x, e.global_position.z - cell_world.z).length() < 0.55:
 					_show_toast("该格有敌人通过 · 无法建墙")
 					return
+	var mid_open_before := path_manager.route_available("mid")
 	if not path_manager.apply_terrain_change(op, cell):
 		var reason := String(path_manager.preview_terrain_change(op, cell).get("reason", "操作失败"))
 		_show_toast(reason)
 		return
+	var opened_mid := op == "clear_rubble" and not mid_open_before and path_manager.route_available("mid")
 	match op:
 		"build_wall":
 			gold -= C.WALL_COST
 			world.add_wall(cell, _wall_along_x(cell))
 			spawn_build_effect(C.grid_to_world(cell.x, cell.y, 0.4))
-			_show_toast("战术墙建造完成 · -%d 金" % C.WALL_COST)
+			var bonus_pct := int(roundf((_wall_bounty_mult() - 1.0) * 100.0))
+			_show_toast("战术墙 -%d 金 · 击杀赏金 +%d%%" % [C.WALL_COST, bonus_pct])
 		"remove_wall":
 			world.remove_wall(cell)
+			gold += C.WALL_REFUND
 			spawn_explosion(C.grid_to_world(cell.x, cell.y, 0.3), false)
-			_show_toast("已拆除自建墙体 · 无返还")
+			_show_toast("已拆墙 · 返还 %d 金" % C.WALL_REFUND)
 		"clear_rubble":
 			gold += C.RUBBLE_REWARD
 			var node := _rubble_near(C.grid_to_world(cell.x, cell.y, 0.2))
@@ -1326,7 +1341,9 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 				_try_clear_rubble_visual(node)
 			else:
 				spawn_demolish_effect(C.grid_to_world(cell.x, cell.y, 0.35))
-			_show_toast("废墟拆除 · +%d 金" % C.RUBBLE_REWARD)
+			var mid_pct := int(roundf((float(C.ROUTE_BOUNTY["mid"]) - 1.0) * 100.0))
+			_show_toast("废墟拆除 +%d 金%s" % [C.RUBBLE_REWARD,
+				" · 中线开放 · 击杀赏金 +%d%%" % mid_pct if opened_mid else ""])
 	_audio_sfx("terrain")
 	world.refresh_corridor_roads()
 	world.refresh_route_lines()
@@ -1357,6 +1374,7 @@ func _reroute_live_enemies() -> void:
 			if pts.is_empty():
 				pts = path_manager.get_points()
 		e.route_key = key
+		e.bounty_mult = _bounty_for_route(key)
 		e.reroute(pts)
 
 # V0.4.5：确认地形改动后，按新正式路线重算全部平台×三种塔的覆盖缓存。

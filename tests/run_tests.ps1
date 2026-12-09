@@ -81,6 +81,7 @@ Invoke-Suite "res://tests/v07_menu_test.gd" "Main menu and mode selection smoke"
 Invoke-Suite "res://tests/v071_audio_test.gd" "Pixel audio bus audit"
 Invoke-Suite "res://tests/v08_touch_test.gd" "Touch input support"
 Invoke-Suite "res://tests/v10_boost_test.gd" "Wave boost and gold sink"
+Invoke-Suite "res://tests/v11_terrain_bounty_test.gd" "Terrain bounty and detour payoff"
 if (-not $SkipSmoke) {
     Invoke-Suite "res://tests/smoke_playthrough.gd" "Full playthrough smoke"
     Invoke-Suite "res://tests/smoke_layouts.gd" "Three tactical layouts smoke"

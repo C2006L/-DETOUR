@@ -1067,7 +1067,7 @@ func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: 
 		"build_wall":
 			cost_text = "费用 -%d 金（当前 %d）" % [C.WALL_COST, gold_now]
 		"remove_wall":
-			cost_text = "拆除自建墙 · 无金币返还"
+			cost_text = "拆除自建墙 · 返还 +%d 金" % C.WALL_REFUND
 		_:
 			cost_text = "回收 +%d 金（当前 %d）" % [C.RUBBLE_REWARD, gold_now]
 	# V0.4.5：同时显示"路径段数"与"路线格数"，让玩家理解路线长短变化。
@@ -1092,7 +1092,20 @@ func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: 
 		window_hint = "⚠ 路线缩短 %d 格 · 防守窗口减少约 %.1fs" % [int(absf(delta)), lost_sec]
 	elif ok and delta > 0.01:
 		window_hint = "路线延长 %d 格 · 防守窗口增加" % int(delta)
-	if route_hint != "" or window_hint != "" or String(info.get("strategic_hint", "")) != "":
+	# V1.1：把收益写在面板上，玩家改道时能直接看到回报，而不是只看到"路线变短"。
+	var bounty_hint := ""
+	if ok and opened == "mid":
+		bounty_hint = "✦ 中线开放 · 该分支击杀赏金 +%d%%（短而险·高回报）" % int(roundf(
+			(float(C.ROUTE_BOUNTY["mid"]) - 1.0) * 100.0))
+	elif ok and op == "build_wall":
+		var after := mini(float(wall_n + 1) * float(C.WALL_BOUNTY_PER_WALL), float(C.WALL_BOUNTY_CAP))
+		bounty_hint = "✦ 导流奖金 · 全体击杀赏金 +%d%%" % int(roundf(after * 100.0))
+	elif ok and op == "remove_wall":
+		var after := maxf(0.0, float(wall_n - 1) * float(C.WALL_BOUNTY_PER_WALL))
+		bounty_hint = "全体击杀赏金回落至 +%d%% · 返还 %d 金" % [
+			int(roundf(after * 100.0)), C.WALL_REFUND]
+	if route_hint != "" or window_hint != "" or bounty_hint != "" \
+			or String(info.get("strategic_hint", "")) != "":
 		# V0.5.2：把"这次操作的战略后果"集中在这一块显示，
 		# R3/R4 这类不改路线的战术障碍也能给出明确说明（否则玩家只会看到 +0 段）。
 		var lines: Array[String] = []
@@ -1100,6 +1113,8 @@ func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: 
 			lines.append(route_hint)
 		if window_hint != "":
 			lines.append(window_hint)
+		if bounty_hint != "":
+			lines.append(bounty_hint)
 		var strategic := String(info.get("strategic_hint", ""))
 		if strategic != "":
 			lines.append("▸ " + strategic)

@@ -17,8 +17,9 @@ func run(h) -> void:
 	e.hp = 5.0
 	var g0: int = m.gold
 	var hp0: int = m.core_hp
+	var expect_edge := int(round(10.0 * e.bounty_mult * m._wall_bounty_mult()))
 	e.take_damage(10.0)
-	h.ok(m.gold == g0 + 10 and m.core_hp == hp0 and not m.enemies.has(e),
+	h.ok(m.gold == g0 + expect_edge and m.core_hp == hp0 and not m.enemies.has(e),
 		"T-EDGE-1 临界点击杀优先结算，不掉核心血", "gold=%d hp=%d" % [m.gold, m.core_hp])
 	h.clear_enemies()
 
@@ -82,8 +83,9 @@ func run(h) -> void:
 	var dying = m.enemies[-1]
 	dying.hp = 5.0
 	var gc: int = m.gold
+	var expect_core := int(round(10.0 * dying.bounty_mult * m._wall_bounty_mult()))
 	dying.take_damage(10.0)  # 同一时刻先结算击杀奖励
-	h.ok(m.gold == gc + 10 and not m.game_over, "T-CORE-1 击杀奖励先结算，尚未判负")
+	h.ok(m.gold == gc + expect_core and not m.game_over, "T-CORE-1 击杀奖励先结算，尚未判负")
 	h.ensure_paused(false)
 	await h.step(3)
 	h.ok(m.core_hp == 0 and m.game_over and m.ui.result_panel.visible,

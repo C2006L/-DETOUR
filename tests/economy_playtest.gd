@@ -9,6 +9,7 @@ extends SceneTree
 # ============================================================
 
 const C = preload("res://scripts/detour_config.gd")
+const BOOSTS = preload("res://scripts/detour_boosts.gd")
 
 var lines: Array[String] = []
 var m = null
@@ -30,10 +31,8 @@ func _plan(tag: String) -> Array:
 	if tag == "B":
 		common[1]["slot"] = 9
 		common[3]["slot"] = 1
-	# C 布局在横廊建墙后路线从上方绕行，优先补上方平台
-	if tag == "C":
-		common[1]["slot"] = 7
-		common[3]["slot"] = 5
+	# V1.1：C 封回中线后路线与 A 相同（北+南），应沿用 A 的平台策略；
+	# 旧脚本沿用 V0.4 的"上方绕行"假设，导致 C 的比较条件不公平。
 
 	# 16 波内容：第 4 波起把剩余平台补齐，之后逐级升满（同一套规则，不因布局特殊化）
 	var used := {}
@@ -112,6 +111,7 @@ func _run(tag: String) -> void:
 	var done := {}
 	for wave in range(1, C.WAVES.size() + 1):
 		_spend(plan, done, wave)
+		_pick_boost()
 		var gold_before: int = int(m.gold)
 		var hp_before: int = int(m.core_hp)
 		var leak_before: int = int(m.leaked)
@@ -132,6 +132,23 @@ func _run(tag: String) -> void:
 	_log("ECON FINAL layout=%s won=%s wave=%d hp=%d leaked=%d kills=%d gold=%d towers=%d" % [
 		tag, str(won), int(m.wave_index), int(m.core_hp), int(m.leaked),
 		int(m._kills), int(m.gold), m.towers.size()])
+
+# V1.1：模拟真实玩家每波选一张可用强化（火力优先，买不起则跳过）。
+# 旧版脚本从不选卡，导致地形改道多赚的钱无法转化为战力，A/B/C 比较失真。
+func _pick_boost() -> void:
+	if not m.is_boost_pending():
+		return
+	var ids: Array[String] = m.current_boost_choices()
+	var preference := ["overclock", "rapid", "reach", "cryo", "heavy_splash",
+		"bounty", "shield", "field_repair", "extended_prep", "war_bond"]
+	for id in preference:
+		if not ids.has(id):
+			continue
+		var cost: int = int(BOOSTS.CARDS[id]["cost"])
+		if int(m.gold) >= cost:
+			m._choose_boost(id)
+			return
+	m._skip_boost()
 
 func _spend(plan: Array, done: Dictionary, stage: int) -> void:
 	for i in range(plan.size()):
