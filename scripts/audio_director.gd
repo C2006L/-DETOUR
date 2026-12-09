@@ -1,10 +1,11 @@
 extends Node
-## V0.7.1 像素风音频总线：BGM 循环 + 音效池 + 静音控制。
-## 用 autoload 保证场景切换不断音；Web 首次点击后自动恢复音频上下文。
+## V0.9 P1 音频总线：BGM 交叉淡入淡出 + BGM/SFX/Duck 分总线 + 侧链 ducking。
+## 外部 API（play_music / play_sfx / play_jingle / stop_music）与 V0.7.1 完全一致；
+## autoload PROCESS_MODE_ALWAYS，暂停 / 倍速 / 场景切换不断音；Web 首次交互恢复音频。
 
 const MUSIC := {
-	"menu": {"path": "res://assets/audio/music/menu_theme.wav", "db": -13.0},
-	"battle": {"path": "res://assets/audio/music/battle_theme.wav", "db": -11.0},
+	"menu": {"path": "res://assets/audio/music/menu_theme.ogg", "db": -13.0},
+	"battle": {"path": "res://assets/audio/music/battle_theme.ogg", "db": -11.0},
 }
 
 const SFX := {
@@ -27,29 +28,74 @@ const JINGLE := {
 	"defeat": {"path": "res://assets/audio/sfx/defeat.wav", "db": -5.0},
 }
 
+# 只让这两个"信息音"触发侧链 ducking；普通 UI/建造音不压 BGM。
+const DUCK_CUES: Array[String] = ["core_hit", "boss_warn"]
+
+const BUS_MASTER := "Master"
+const BUS_MUSIC := "Music"
+const BUS_SFX := "Sfx"
+const BUS_DUCK := "Duck"
+
+const FADE_SEC := 0.35
+const FADE_SILENT_DB := -60.0
+
+# 侧链压缩参数：Duck 总线信号超过阈值时压低 Music 总线。
+const DUCK_THRESHOLD_DB := -14.0
+const DUCK_RATIO := 3.0
+const DUCK_ATTACK_US := 3000.0
+const DUCK_RELEASE_MS := 250.0
+
 var _music: AudioStreamPlayer
+var _music_aux: AudioStreamPlayer          # 交叉淡入淡出的旧曲声道
 var _jingle: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_cursor := 0
 var _cache: Dictionary = {}
 var _music_key := ""
 var _muted := false
+var _fade_tween: Tween = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_music = _make_player("Music", -12.0)
-	_jingle = _make_player("Jingle", -5.0)
+	_setup_buses()
+	_music = _make_player("Music", -12.0, BUS_MUSIC)
+	_music_aux = _make_player("MusicAux", FADE_SILENT_DB, BUS_MUSIC)
+	_jingle = _make_player("Jingle", -5.0, BUS_SFX)
 	for i in range(8):
-		_sfx_players.append(_make_player("Sfx%d" % i, -8.0))
+		_sfx_players.append(_make_player("Sfx%d" % i, -8.0, BUS_SFX))
 	_preload_all()
 
-func _make_player(node_name: String, db: float) -> AudioStreamPlayer:
+func _make_player(node_name: String, db: float, bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.name = node_name
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	p.volume_db = db
+	p.bus = bus
 	add_child(p)
 	return p
+
+func _setup_buses() -> void:
+	_add_bus_if_missing(BUS_MUSIC)
+	_add_bus_if_missing(BUS_SFX)
+	_add_bus_if_missing(BUS_DUCK)
+	# Music 上的压缩器以 Duck 总线为侧链：core_hit / boss_warn 触发时 BGM 让位。
+	var mi := AudioServer.get_bus_index(BUS_MUSIC)
+	if mi >= 0 and AudioServer.get_bus_effect_count(mi) == 0:
+		var comp := AudioEffectCompressor.new()
+		comp.threshold = DUCK_THRESHOLD_DB
+		comp.ratio = DUCK_RATIO
+		comp.attack_us = DUCK_ATTACK_US
+		comp.release_ms = DUCK_RELEASE_MS
+		comp.sidechain = StringName(BUS_DUCK)
+		AudioServer.add_bus_effect(mi, comp)
+
+func _add_bus_if_missing(bus_name: String) -> void:
+	if AudioServer.get_bus_index(bus_name) >= 0:
+		return
+	AudioServer.add_bus()
+	var idx := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(idx, bus_name)
+	AudioServer.set_bus_send(idx, BUS_MASTER)
 
 func _preload_all() -> void:
 	for key in MUSIC:
@@ -63,18 +109,30 @@ func _load_stream(path: String, looped: bool) -> AudioStream:
 	if _cache.has(path):
 		return _cache[path]
 	var res: Resource = load(path)
-	if res == null or not (res is AudioStreamWAV):
+	if res == null:
 		push_warning("AudioDirector: missing %s" % path)
 		return null
-	var wav := (res as AudioStreamWAV).duplicate() as AudioStreamWAV
-	if looped:
-		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		# loop_end 以「帧」为单位；按解码后的时长换算，避免导入格式变化后算成半个循环。
-		wav.loop_begin = 0
-		var frames := int(round(wav.get_length() * float(maxi(1, wav.mix_rate))))
-		wav.loop_end = maxi(1, frames)
-	_cache[path] = wav
-	return wav
+	var stream: AudioStream
+	if res is AudioStreamOggVorbis:
+		# P1 BGM：Ogg 用 loop 属性循环，loop_offset 为循环起点（秒）。
+		var ogg := (res as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+		ogg.loop = looped
+		ogg.loop_offset = 0.0
+		stream = ogg
+	elif res is AudioStreamWAV:
+		var wav := (res as AudioStreamWAV).duplicate() as AudioStreamWAV
+		if looped:
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			wav.loop_begin = 0
+			# loop_end 以帧为单位，按解码后时长换算，避免导入格式变化后算成半个循环。
+			var frames := int(round(wav.get_length() * float(maxi(1, wav.mix_rate))))
+			wav.loop_end = maxi(1, frames)
+		stream = wav
+	else:
+		push_warning("AudioDirector: unsupported stream %s" % path)
+		return null
+	_cache[path] = stream
+	return stream
 
 func play_music(key: String) -> void:
 	if not MUSIC.has(key):
@@ -87,13 +145,24 @@ func play_music(key: String) -> void:
 		return
 	if _jingle.playing:
 		_jingle.stop()
+	_kill_fade()
+	# 交叉淡入淡出：旧曲转到 aux 声道并淡出，新曲在主声道从静音淡入。
+	if _music.playing and _music.stream != null:
+		_music_aux.stop()
+		_music_aux.stream = _music.stream
+		_music_aux.volume_db = _music.volume_db
+		_music_aux.play()
+		_fade_to(_music_aux, FADE_SILENT_DB, FADE_SEC, true)
 	_music.stream = stream
-	_music.volume_db = float(info.get("db", -12.0))
+	_music.volume_db = FADE_SILENT_DB
 	_music.play()
+	_fade_to(_music, float(info.get("db", -12.0)), FADE_SEC, false)
 	_music_key = key
 
 func stop_music() -> void:
+	_kill_fade()
 	_music.stop()
+	_music_aux.stop()
 	_music_key = ""
 
 func play_jingle(key: String) -> void:
@@ -103,7 +172,9 @@ func play_jingle(key: String) -> void:
 	var stream := _load_stream(String(info["path"]), false)
 	if stream == null:
 		return
+	_kill_fade()
 	_music.stop()
+	_music_aux.stop()
 	_music_key = ""
 	_jingle.stream = stream
 	_jingle.volume_db = float(info.get("db", -5.0))
@@ -118,6 +189,8 @@ func play_sfx(key: String, pitch_jitter: float = 0.0) -> void:
 		return
 	var p := _sfx_players[_sfx_cursor % _sfx_players.size()]
 	_sfx_cursor += 1
+	# 信息音走 Duck 总线触发侧链；其余走普通 SFX 总线。
+	p.bus = BUS_DUCK if DUCK_CUES.has(key) else BUS_SFX
 	p.stream = stream
 	p.volume_db = float(info.get("db", -8.0))
 	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
@@ -140,6 +213,19 @@ func current_music() -> String:
 
 func has_stream(path: String) -> bool:
 	return _cache.has(path)
+
+func _fade_to(player: AudioStreamPlayer, target_db: float, duration: float, stop_after: bool) -> void:
+	var tw := create_tween()
+	tw.tween_property(player, "volume_db", target_db, duration)
+	if stop_after:
+		tw.tween_callback(func() -> void: player.stop())
+	if not stop_after:
+		_fade_tween = tw
+
+func _kill_fade() -> void:
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_fade_tween = null
 
 func _input(_event: InputEvent) -> void:
 	# Web 首次交互前浏览器会挂起 AudioContext；第一次点击/按键后恢复当前 BGM。

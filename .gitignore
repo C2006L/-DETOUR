@@ -24,4 +24,5 @@ tests/*.csv.import
 
 # V0.9 音频生成管线的暂存输出（可由 generate_audio.py 一键重建，不入库）
 /_tools/generated/
+/_tools/generated_p1/
 /_tools/__pycache__/

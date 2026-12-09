@@ -17,7 +17,15 @@ P0 重建目标
 默认行为是「干跑」：只写入 _tools/generated/，绝不触碰 assets/audio。
 只有显式传入 --apply 才会覆盖正式资源；是否需要覆盖由人工试听后决定。
 
-依赖：Python 3.8+ 标准库（wave / array / math / random-free LCG），无 numpy、无 ffmpeg。
+P1 升级（风格 A）
+----------------
+  --p1：BGM 双曲改 44100Hz 立体声 Ogg Vorbis，SFX 保持 22050Hz 单声道 WAV。
+  编码后端优先用 soundfile（libsndfile≥1.2，纯 pip 可装）；无 soundfile 时
+  回退到 ffmpeg（PATH 或 _audio_tools/ 便携版）。Ogg 容器的 serial number
+  随机导致字节流不逐字节一致，但解码 PCM 逐样本相同，因此 --verify 对 Ogg
+  比对「解码后 PCM 的 SHA-256」，对 WAV 仍比对文件字节 SHA-256。
+
+依赖：Python 3.8+ 标准库；Ogg 编码需 soundfile 或 ffmpeg 二选一。
 
 用法
 ----
@@ -27,6 +35,7 @@ P0 重建目标
   python _tools/generate_audio.py --verify        # 双次生成 + 校验和 + 契约检查
   python _tools/generate_audio.py --check         # 只检查已生成目录的契约/格式
   python _tools/generate_audio.py --apply         # 显式覆盖 assets/audio（需人工确认）
+  python _tools/generate_audio.py --p1 --apply    # P1 规格正式替换
   python _tools/generate_audio.py --rate 44100 --stereo --out _tools/generated_hq
                                                   # 阶段 1 实验选项，非默认路径
 """
@@ -40,6 +49,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import wave
@@ -489,20 +499,110 @@ def write_wav(path: str, samples: list[float], sr: int, stereo: bool) -> str:
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def generate_all(out_dir: str, sr: int, stereo: bool) -> dict[str, str]:
+def find_ffmpeg(explicit: str | None = None) -> str | None:
+    """定位 ffmpeg：显式参数 → PATH → 项目父级 _audio_tools/ 便携版。"""
+    if explicit:
+        return explicit if os.path.isfile(explicit) else None
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    tools = os.path.join(os.path.dirname(PROJECT_ROOT), "_audio_tools")
+    if os.path.isdir(tools):
+        for dp, _dirs, files in os.walk(tools):
+            for name in ("ffmpeg.exe", "ffmpeg"):
+                if name in files:
+                    return os.path.join(dp, name)
+    return None
+
+
+def _has_soundfile() -> bool:
+    try:
+        import soundfile  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+OGG_CHUNK = 65536  # 分块写入，规避 libsndfile 对大数组的栈溢出
+
+
+def encode_ogg_soundfile(wav_path: str, ogg_path: str) -> str:
+    """用 soundfile(libsndfile) 分块编码 Ogg Vorbis，规避一次性大数组栈溢出。
+
+    返回编码后字节哈希（不用于确定性断言；Ogg 容器 serial 随机）。
+    """
+    import soundfile as sf
+    os.makedirs(os.path.dirname(ogg_path), exist_ok=True)
+    data, sr = sf.read(wav_path, dtype="float32", always_2d=True)
+    channels = data.shape[1]
+    with sf.SoundFile(ogg_path, "w", samplerate=sr, channels=channels,
+                      format="OGG", subtype="VORBIS") as f:
+        for i in range(0, len(data), OGG_CHUNK):
+            f.write(data[i:i + OGG_CHUNK])
+    with open(ogg_path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def pcm_hash(path: str) -> str:
+    """解码音频到 PCM16 后取 SHA-256——Ogg 确定性的权威判据（忽略容器随机头）。"""
+    if path.endswith(".ogg"):
+        import soundfile as sf
+        data, _sr = sf.read(path, dtype="int16")
+        return hashlib.sha256(data.tobytes()).hexdigest()
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def encode_ogg_ffmpeg(ffmpeg: str, wav_path: str, ogg_path: str, quality: int = 6) -> str:
+    """回退后端：ffmpeg libvorbis -qscale:a 6（约 190kbps 立体声）。"""
+    os.makedirs(os.path.dirname(ogg_path), exist_ok=True)
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+           "-i", wav_path, "-c:a", "libvorbis", "-qscale:a", str(quality), ogg_path]
+    subprocess.run(cmd, check=True)
+    with open(ogg_path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def output_name(rel: str, p1: bool) -> str:
+    """P1：两首 BGM 改 .ogg；SFX 仍是 .wav。"""
+    if p1 and rel.startswith("music/"):
+        return rel[:-4] + ".ogg"
+    return rel
+
+
+def generate_all(out_dir: str, sr: int, stereo: bool, p1: bool = False,
+                 ffmpeg: str | None = None) -> dict[str, str]:
     hashes: dict[str, str] = {}
     for rel, frames, renderer in MANIFEST:
-        target_frames = int(round(frames * sr / LEGACY_RATE))
+        # P1：BGM 强制 44100 立体声；SFX 保持 22050 单声道（低延迟、断言兼容）。
+        use_sr = 44100 if (p1 and rel.startswith("music/")) else LEGACY_RATE
+        use_stereo = True if (p1 and rel.startswith("music/")) else False
+        target_frames = int(round(frames * use_sr / LEGACY_RATE))
         # BGM 渲染器只接收 sr；SFX 渲染器额外接收目标帧数。
         if len(inspect.signature(renderer).parameters) >= 2:
-            samples = renderer(sr, target_frames)
+            samples = renderer(use_sr, target_frames)
         else:
-            samples = renderer(sr)
+            samples = renderer(use_sr)
         if len(samples) != target_frames:
             raise RuntimeError("%s: got %d samples, expected %d"
                                % (rel, len(samples), target_frames))
-        hashes[rel] = write_wav(os.path.join(out_dir, *rel.split("/")),
-                                samples, sr, stereo)
+        out_rel = output_name(rel, p1)
+        target = os.path.join(out_dir, *out_rel.split("/"))
+        if out_rel.endswith(".ogg"):
+            with tempfile.TemporaryDirectory(prefix="detour_ogg_src_") as tmp:
+                wav_tmp = os.path.join(tmp, "src.wav")
+                write_wav(wav_tmp, samples, use_sr, True)
+                if _has_soundfile():
+                    encode_ogg_soundfile(wav_tmp, target)
+                elif ffmpeg:
+                    encode_ogg_ffmpeg(ffmpeg, wav_tmp, target)
+                else:
+                    raise RuntimeError("P1 需要 soundfile 或 ffmpeg 作为 Ogg 编码后端")
+            # Ogg 用解码 PCM 哈希作为可复现判据；WAV 用文件字节哈希。
+            hashes[out_rel] = pcm_hash(target)
+        else:
+            write_wav(target, samples, use_sr, use_stereo)
+            hashes[out_rel] = pcm_hash(target)
     return hashes
 
 
@@ -511,13 +611,14 @@ def director_paths() -> set[str]:
         raise RuntimeError("missing %s" % DIRECTOR)
     with open(DIRECTOR, "r", encoding="utf-8") as f:
         text = f.read()
-    return set(re.findall(r"res://(assets/audio/[^'\"]+\.wav)", text))
+    return set(re.findall(r"res://(assets/audio/[^'\"]+\.(?:wav|ogg))", text))
 
 
-def check_contract(out_dir: str) -> list[str]:
+def check_contract(out_dir: str, p1: bool = False) -> list[str]:
     """返回问题列表，空列表表示通过。"""
     issues: list[str] = []
-    expected = {"assets/audio/" + rel for rel, _, _ in MANIFEST}
+    names = [output_name(rel, p1) for rel, _, _ in MANIFEST]
+    expected = {"assets/audio/" + name for name in names}
     referenced = director_paths()
     uncovered = sorted(referenced - expected)
     if uncovered:
@@ -525,18 +626,23 @@ def check_contract(out_dir: str) -> list[str]:
     extra = sorted(expected - referenced)
     if extra:
         issues.append("生成清单存在但 AudioDirector 未引用: " + ", ".join(extra))
-    for rel, frames, _ in MANIFEST:
-        p = os.path.join(out_dir, *rel.split("/"))
+    for name in names:
+        p = os.path.join(out_dir, *name.split("/"))
         if not os.path.isfile(p):
-            issues.append("缺少生成文件: " + rel)
+            issues.append("缺少生成文件: " + name)
+            continue
+        if name.endswith(".ogg"):
+            with open(p, "rb") as f:
+                if f.read(4) != b"OggS":
+                    issues.append("%s: 缺少 OggS 头" % name)
             continue
         with wave.open(p, "rb") as w:
             if w.getsampwidth() != SAMPLE_WIDTH:
-                issues.append("%s: 位深不是 16-bit" % rel)
-            if w.getframerate() not in (LEGACY_RATE, 44100):
-                issues.append("%s: 采样率异常 %d" % (rel, w.getframerate()))
-            if w.getnchannels() not in (1, 2):
-                issues.append("%s: 声道数异常" % rel)
+                issues.append("%s: 位深不是 16-bit" % name)
+            if w.getframerate() != LEGACY_RATE:
+                issues.append("%s: SFX 采样率异常 %d" % (name, w.getframerate()))
+            if w.getnchannels() != 1:
+                issues.append("%s: SFX 应为单声道" % name)
     return issues
 
 
@@ -550,9 +656,10 @@ def sha_of_tree(out_dir: str) -> dict[str, str]:
 
 
 def print_table(hashes: dict[str, str]) -> None:
-    for rel, frames, _ in MANIFEST:
-        print("  %-30s frames=%-7d sha256=%s"
-              % (rel, frames, hashes[rel][:16]))
+    for rel, _frames, _ in MANIFEST:
+        name = output_name(rel, "--p1" in sys.argv)
+        basis = "pcm" if name.endswith(".ogg") else "file"
+        print("  %-34s [%s] sha256=%s" % (name, basis, hashes[name][:16]))
 
 
 # ---------------------------------------------------------------------------
@@ -569,7 +676,11 @@ def main() -> int:
     ap.add_argument("--rate", type=int, default=LEGACY_RATE,
                     choices=(22050, 44100), help="采样率，默认 22050（与现网一致）")
     ap.add_argument("--stereo", action="store_true",
-                    help="P1 实验：输出立体声；默认单声道以保持接口零变更")
+                    help="P0 实验：输出立体声；默认单声道以保持接口零变更")
+    ap.add_argument("--p1", action="store_true",
+                    help="P1 正式规格：BGM 44100Hz 立体声 Ogg，SFX 保持 22050Hz 单声道 WAV")
+    ap.add_argument("--ffmpeg", default=None,
+                    help="ffmpeg 可执行文件路径（--p1 用；默认自动探测）")
     ap.add_argument("--verify", action="store_true",
                     help="双次独立生成 + SHA-256 比对 + 契约检查")
     ap.add_argument("--check", action="store_true",
@@ -585,44 +696,60 @@ def main() -> int:
         return 0
 
     if args.check:
-        issues = check_contract(args.out)
+        issues = check_contract(args.out, args.p1)
         if issues:
             for x in issues:
                 print("FAIL | " + x)
             return 1
-        print("CHECK PASS | 清单与 AudioDirector 引用一致，WAV 格式合法（%d 个文件）"
-              % len(MANIFEST))
+        print("CHECK PASS | 清单与 AudioDirector 引用一致，格式合法（%d 个文件，%s）"
+              % (len(MANIFEST), "P1 BGM=Ogg" if args.p1 else "P0 全 WAV"))
         return 0
 
-    if args.apply and (args.rate != LEGACY_RATE or args.stereo):
-        print("REFUSED | --apply 仅允许默认 22050/mono 契约格式；"
-              "44100/stereo 属于 P1，请先 --out 到暂存目录试听。")
-        return 2
+    if args.p1:
+        ffmpeg = find_ffmpeg(args.ffmpeg)
+        if not _has_soundfile() and not ffmpeg:
+            print("REFUSED | --p1 需要 Ogg 编码后端：安装 soundfile，"
+                  "或用 --ffmpeg 指定 / 放入 _audio_tools/")
+            return 2
+        args.rate = LEGACY_RATE   # P1 规格由 generate_all 内部按类型决定
+        args.stereo = False
+        backend = "soundfile(libsndfile)" if _has_soundfile() else ("ffmpeg: " + ffmpeg)
+        print("P1 编码器: %s" % backend)
+    else:
+        ffmpeg = None
+        if args.apply and (args.rate != LEGACY_RATE or args.stereo):
+            print("REFUSED | --apply 仅允许默认 22050/mono 契约格式；"
+                  "44100/stereo 属于 P1，请先 --out 到暂存目录试听。")
+            return 2
 
     if args.apply:
         print("注意：即将覆盖 %s 下 16 个正式音频资源。" % AUDIO_ROOT)
         args.out = AUDIO_ROOT
 
-    print("生成到: %s | %d Hz | %s | 风格=%s"
-          % (args.out, args.rate, "stereo" if args.stereo else "mono", STYLE["name"]))
-    hashes = generate_all(args.out, args.rate, args.stereo)
+    print("生成到: %s | %s | 风格=%s"
+          % (args.out,
+             "P1: BGM 44100/stereo/Ogg + SFX 22050/mono/WAV" if args.p1
+             else "%d Hz / %s / WAV" % (args.rate, "stereo" if args.stereo else "mono"),
+             STYLE["name"]))
+    hashes = generate_all(args.out, args.rate, args.stereo, args.p1, ffmpeg)
     print_table(hashes)
 
     if args.verify:
         with tempfile.TemporaryDirectory(prefix="detour_audio_verify_") as tmp:
-            hashes2 = generate_all(tmp, args.rate, args.stereo)
-        diffs = [rel for rel in hashes if hashes[rel] != hashes2.get(rel)]
+            hashes2 = generate_all(tmp, args.rate, args.stereo, args.p1, ffmpeg)
+        diffs = [name for name in hashes if hashes[name] != hashes2.get(name)]
         if diffs:
             print("VERIFY FAIL | 非确定性输出: " + ", ".join(diffs))
             return 1
-        print("VERIFY PASS | 两次独立生成逐字节一致（16/16 SHA-256 匹配）")
+        print("VERIFY PASS | 两次独立生成音频内容一致（16/16 解码 PCM SHA-256 匹配；"
+              "WAV 为字节哈希，Ogg 忽略容器随机 serial）")
 
-    issues = check_contract(args.out)
+    issues = check_contract(args.out, args.p1)
     if issues:
         for x in issues:
             print("FAIL | " + x)
         return 1
-    print("CONTRACT PASS | 路径与 audio_director.gd 一致，WAV 可被 AudioStreamWAV 加载")
+    print("CONTRACT PASS | 路径与 audio_director.gd 一致，格式可被 Godot 加载")
     print("DONE | %s" % ("已覆盖 assets/audio 正式资源" if args.apply
                          else "资源仅写入暂存目录，未改动 assets/audio"))
     return 0

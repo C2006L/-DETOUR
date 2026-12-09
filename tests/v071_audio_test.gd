@@ -1,6 +1,7 @@
 extends SceneTree
-# V0.7.1 像素风音频验收：资源加载、循环标记、播放/静音、战斗场景自动接管 BGM。
-# 无头运行（Dummy 音频驱动），只验证数据与状态机，不评估听感。
+# V0.7.1 + V0.9 P1 音频验收：资源加载、循环标记、播放/静音、分总线 ducking、
+# 交叉淡入淡出、战斗场景自动接管 BGM。无头运行（Dummy 音频驱动），
+# 只验证数据与状态机，不评估听感。
 
 var _errors: Array[String] = []
 var _pass := 0
@@ -19,7 +20,7 @@ func ok(cond: bool, name: String, detail: String = "") -> void:
 		print("  FAIL  ", name, ("  | " + detail) if detail != "" else "")
 
 func _run_all() -> void:
-	print("=== DETOUR V0.7.1 PIXEL AUDIO AUDIT ===")
+	print("=== DETOUR V0.9 P1 AUDIO AUDIT ===")
 	# --script 模式下 autoload 已入树但 _ready 尚未跑，先过一帧让播放器与缓存就位。
 	await process_frame
 	var a := root.get_node_or_null("AudioDirector")
@@ -28,7 +29,7 @@ func _run_all() -> void:
 		_report()
 		return
 
-	# --- 资源完整性：表内每一条都能加载成 WAV ---
+	# --- 资源完整性：表内每一条都能加载 ---
 	var music: Dictionary = a.get("MUSIC")
 	var sfx: Dictionary = a.get("SFX")
 	var jingle: Dictionary = a.get("JINGLE")
@@ -44,47 +45,56 @@ func _run_all() -> void:
 		if stream == null:
 			missing.append("music:" + String(key))
 			continue
-		ok(stream is AudioStreamWAV, "music %s is AudioStreamWAV" % key)
 	for key in sfx:
 		var info: Dictionary = sfx[key]
 		if a.call("_load_stream", String(info["path"]), false) == null:
 			missing.append("sfx:" + String(key))
 	for key in jingle:
-		var info: Dictionary = jingle[key]
+		var info: Dictionary = sfx[key] if sfx.has(key) else jingle[key]
 		if a.call("_load_stream", String(info["path"]), false) == null:
 			missing.append("jingle:" + String(key))
 	ok(missing.is_empty(), "every audio asset resolves", "missing=%s" % [missing])
 
-	# --- 格式与循环：BGM 必须 LOOP_FORWARD，SFX 必须不循环 ---
-	var menu_wav: AudioStreamWAV = a.call("_load_stream", String(music["menu"]["path"]), true)
-	if menu_wav != null:
-		ok(menu_wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "menu bgm loop mode forward")
-		ok(menu_wav.loop_begin == 0, "menu bgm loop begins at 0", "begin=%d" % menu_wav.loop_begin)
-		ok(menu_wav.loop_end > 0, "menu bgm loop end computed", "end=%d frames" % menu_wav.loop_end)
-		ok(menu_wav.format == AudioStreamWAV.FORMAT_16_BITS, "menu bgm is 16-bit pcm")
-		ok(menu_wav.mix_rate == 22050, "menu bgm sample rate 22050", "sr=%d" % menu_wav.mix_rate)
-		ok(not menu_wav.stereo, "menu bgm is mono")
-		var dur := menu_wav.get_length()
+	# --- BGM：P1 Ogg 立体声 / 循环属性 ---
+	var menu_stream: AudioStream = a.call("_load_stream", String(music["menu"]["path"]), true)
+	ok(menu_stream is AudioStreamOggVorbis, "menu bgm is AudioStreamOggVorbis")
+	if menu_stream is AudioStreamOggVorbis:
+		var menu_ogg := menu_stream as AudioStreamOggVorbis
+		ok(menu_ogg.loop, "menu bgm loop enabled")
+		ok(is_equal_approx(menu_ogg.loop_offset, 0.0), "menu bgm loop offset is 0", "%.3f" % menu_ogg.loop_offset)
+		var dur := menu_ogg.get_length()
 		ok(dur > 8.0 and dur < 40.0, "menu bgm length is a real loop", "%.2fs" % dur)
+		ok(String(music["menu"]["path"]).ends_with(".ogg"), "menu bgm path uses ogg")
+	var battle_stream: AudioStream = a.call("_load_stream", String(music["battle"]["path"]), true)
+	ok(battle_stream is AudioStreamOggVorbis, "battle bgm is AudioStreamOggVorbis")
+	if battle_stream is AudioStreamOggVorbis:
+		ok(battle_stream.loop, "battle bgm loop enabled")
+		ok(battle_stream.get_length() > 8.0, "battle bgm length is a real loop", "%.2fs" % battle_stream.get_length())
 
-	var battle_wav: AudioStreamWAV = a.call("_load_stream", String(music["battle"]["path"]), true)
-	if battle_wav != null:
-		ok(battle_wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "battle bgm loop mode forward")
-		ok(battle_wav.get_length() > 8.0, "battle bgm length is a real loop", "%.2fs" % battle_wav.get_length())
+	# Ogg 文件头（确认容器与 44100/stereo 由外部脚本验证，这里检查容器）
+	var f := FileAccess.open(String(music["menu"]["path"]), FileAccess.READ)
+	if f != null:
+		var sig := f.get_buffer(4)
+		ok(sig == PackedByteArray([79, 103, 103, 83]), "menu ogg has OggS signature")
+		f.close()
 
+	# --- SFX：仍是 22050/mono/16bit WAV，短促不循环 ---
 	var click_wav: AudioStreamWAV = a.call("_load_stream", String(sfx["ui_click"]["path"]), false)
 	if click_wav != null:
+		ok(click_wav is AudioStreamWAV, "sfx is AudioStreamWAV")
 		ok(click_wav.loop_mode != AudioStreamWAV.LOOP_FORWARD, "sfx is not looped")
 		ok(click_wav.get_length() < 0.5, "ui_click stays a short blip", "%.3fs" % click_wav.get_length())
-
+		ok(click_wav.format == AudioStreamWAV.FORMAT_16_BITS, "sfx is 16-bit pcm")
+		ok(click_wav.mix_rate == 22050, "sfx sample rate 22050", "sr=%d" % click_wav.mix_rate)
+		ok(not click_wav.stereo, "sfx is mono")
 	var longest_sfx := 0.0
 	for key in sfx:
-		var w: AudioStreamWAV = a.call("_load_stream", String(sfx[key]["path"]), false)
+		var w: AudioStream = a.call("_load_stream", String(sfx[key]["path"]), false)
 		if w != null:
 			longest_sfx = maxf(longest_sfx, w.get_length())
 	ok(longest_sfx < 1.5, "every sfx under 1.5s", "longest=%.3fs" % longest_sfx)
 
-	var victory_wav: AudioStreamWAV = a.call("_load_stream", String(jingle["victory"]["path"]), false)
+	var victory_wav: AudioStream = a.call("_load_stream", String(jingle["victory"]["path"]), false)
 	if victory_wav != null:
 		ok(victory_wav.get_length() > 2.0 and victory_wav.get_length() < 5.0, "victory jingle 2-5s", "%.2fs" % victory_wav.get_length())
 
@@ -99,11 +109,27 @@ func _run_all() -> void:
 				db_ok = false
 	ok(db_ok, "all cues use trimmed volume", ", ".join(db_detail).left(120))
 
+	# --- P1 混音总线：Music / Sfx / Duck + 侧链压缩 ---
+	ok(AudioServer.get_bus_index("Music") >= 0, "Music bus exists")
+	ok(AudioServer.get_bus_index("Sfx") >= 0, "Sfx bus exists")
+	ok(AudioServer.get_bus_index("Duck") >= 0, "Duck bus exists")
+	var mi := AudioServer.get_bus_index("Music")
+	if mi >= 0:
+		ok(AudioServer.get_bus_effect_count(mi) >= 1, "Music bus has compressor")
+		if AudioServer.get_bus_effect_count(mi) >= 1:
+			var comp := AudioServer.get_bus_effect(mi, 0) as AudioEffectCompressor
+			ok(comp != null, "Music effect is a compressor")
+			if comp != null:
+				ok(str(comp.sidechain) == StringName("Duck") or str(comp.sidechain) == "Duck",
+				   "compressor sidechain is Duck bus", "sidechain=%s" % str(comp.sidechain))
+				ok(comp.ratio > 1.0, "compressor ratio is active", "%.1f" % comp.ratio)
+
 	# --- 播放状态机 ---
 	a.call("play_music", "battle")
 	ok(String(a.call("current_music")) == "battle", "play_music switches to battle")
 	var mp: AudioStreamPlayer = a.get("_music")
 	ok(mp != null and mp.playing, "music player is playing")
+	ok(String(mp.bus) == "Music", "music player routed to Music bus")
 	a.call("play_music", "battle")
 	ok(mp.playing and String(a.call("current_music")) == "battle", "replaying same bgm is idempotent")
 
@@ -111,6 +137,15 @@ func _run_all() -> void:
 	for i in range(6):
 		await process_frame
 	ok(mp.get_playback_position() >= 0.0, "music position readable", "%.3fs" % mp.get_playback_position())
+
+	# --- 交叉淡入淡出：切换 BGM 时旧曲在 aux 声道淡出 ---
+	a.call("play_music", "menu")
+	var aux: AudioStreamPlayer = a.get("_music_aux")
+	ok(aux != null and aux.playing, "crossfade keeps old bgm on aux player")
+	for i in range(30):
+		await process_frame
+	ok(aux != null and aux.volume_db < -40.0, "aux fades out to silence", "%.1f dB" % aux.volume_db)
+	ok(mp.volume_db > float(music["menu"]["db"]) - 1.0, "new bgm fades in to cue db", "%.1f dB" % mp.volume_db)
 
 	# SFX 池：8 路轮询，第 9 次回到第 0 路
 	var pool: Array = a.get("_sfx_players")
@@ -130,11 +165,25 @@ func _run_all() -> void:
 	ok(is_equal_approx(head.volume_db, float(sfx["ui_click"]["db"])), "wrapped voice gets cue volume")
 	ok(absf(head.pitch_scale - 1.0) < 0.05, "no-jitter call keeps natural pitch", "%.3f" % head.pitch_scale)
 
-	# 结算短曲：接管并停掉 BGM
+	# --- Ducking 路由：信息音走 Duck 总线，普通音效走 Sfx ---
+	a.set("_sfx_cursor", 0)
+	a.call("play_sfx", "core_hit")
+	var duck_player: AudioStreamPlayer = (a.get("_sfx_players") as Array)[0]
+	ok(String(duck_player.bus) == "Duck", "core_hit routes to Duck bus", duck_player.bus)
+	a.call("play_sfx", "ui_hover")
+	var sfx_player: AudioStreamPlayer = (a.get("_sfx_players") as Array)[1]
+	ok(String(sfx_player.bus) == "Sfx", "ui_hover routes to Sfx bus", sfx_player.bus)
+	a.set("_sfx_cursor", 0)
+	a.call("play_sfx", "boss_warn")
+	ok(String(duck_player.bus) == "Duck", "boss_warn routes to Duck bus")
+
+	# 结算短曲：接管并停掉 BGM（含 aux）
 	a.call("play_jingle", "defeat")
 	var jp: AudioStreamPlayer = a.get("_jingle")
 	ok(jp.playing, "defeat jingle plays")
 	ok(not mp.playing, "jingle stops bgm")
+	var aux2: AudioStreamPlayer = a.get("_music_aux")
+	ok(aux2 == null or not aux2.playing, "jingle stops crossfade aux")
 	ok(String(a.call("current_music")) == "", "bgm key cleared after jingle")
 
 	# 静音开关
@@ -164,7 +213,6 @@ func _run_all() -> void:
 	if main != null:
 		ok(String(a.call("current_music")) == "battle", "battle scene requests battle bgm")
 		ok(mp.playing, "battle bgm actually playing")
-		# 建造失败与成功都应走音频通道，不产生脚本错误
 		main.set("gold", 0)
 		var before: int = int(a.get("_sfx_cursor"))
 		main.call("_on_build_choice", "cannon", 0)
@@ -172,7 +220,6 @@ func _run_all() -> void:
 		main.set("gold", 999)
 		main.call("_on_build_choice", "cannon", 0)
 		ok(int(a.get("_sfx_cursor")) == before + 2, "successful build pushes an sfx cue")
-		# 普通波只推 1 条开波音；含 BOSS 的波额外推一条警告音
 		var mid: int = int(a.get("_sfx_cursor"))
 		main.set("wave_index", 0)
 		main.call("_start_wave")
