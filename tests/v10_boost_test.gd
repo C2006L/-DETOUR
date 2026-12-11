@@ -1,126 +1,222 @@
 extends SceneTree
-# V1.0 波间强化验收：抽卡确定性、金币消费、跳过、提前开波奖励、
-# 效果结算与塔运行状态同步。无头运行，不评估视觉。
 
 const BOOSTS = preload("res://scripts/detour_boosts.gd")
+const C = preload("res://scripts/detour_config.gd")
 
-var _errors: Array[String] = []
-var _pass := 0
+var passes := 0
+var failures := 0
+var capture_dir := ""
 
 func _initialize() -> void:
-	await _run_all()
-	quit(1 if _errors.size() > 0 else 0)
+	_run.call_deferred()
 
-func ok(cond: bool, name: String, detail: String = "") -> void:
-	if cond:
-		_pass += 1
-		print("  PASS  ", name, ("  | " + detail) if detail != "" else "")
+func _run() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture-dir="):
+			capture_dir = arg.trim_prefix("--capture-dir=")
+	if not capture_dir.is_empty():
+		check(DisplayServer.get_name() != "headless" and DirAccess.make_dir_recursive_absolute(capture_dir) == OK,
+			"capture is ready in an actual window")
+	_check_pool()
+	await _check_purchases()
+	await _check_repair_and_empty_slots()
+	await _check_bond(0)
+	await _check_bond(12)
+	unload_current_scene()
+	await process_frame
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
+	print("BOOST BALANCE: %d PASS / %d FAIL" % [passes, failures])
+	quit(1 if failures else 0)
+
+func check(value: bool, label: String) -> void:
+	if value:
+		passes += 1
+		print("PASS  ", label)
 	else:
-		_errors.append(name)
-		print("  FAIL  ", name, ("  | " + detail) if detail != "" else "")
+		failures += 1
+		print("FAIL  ", label)
 
-func _run_all() -> void:
-	print("=== DETOUR V1.0 BOOST AUDIT ===")
-	var w1 := BOOSTS.choices_for(1)
-	var w2 := BOOSTS.choices_for(2)
-	ok(w1.size() == 3 and w2.size() == 3, "each wave offers three cards")
-	var uniq: Dictionary = {}
-	for id in w1:
-		uniq[id] = true
-	ok(uniq.size() == 3, "cards in one offer are distinct", "%s" % [w1])
-	ok(BOOSTS.choices_for(1) == w1 and w1 != w2, "offer is deterministic and rotates")
-	for id in w1:
-		ok(BOOSTS.card(id).has("cost") and BOOSTS.card(id).has("desc"),
-		   "card %s is well formed" % id)
-
+func _load_battle(mode: String = "standard") -> DetourMain:
+	root.get_node("DetourSession").select_mode(mode)
 	change_scene_to_file("res://main.tscn")
-	await process_frame
-	await process_frame
-	var m := current_scene
-	ok(m != null, "battle scene loaded")
-	if m == null:
-		_report()
+	await scene_changed
+	return current_scene as DetourMain
+
+func _capture(name: String) -> void:
+	if capture_dir.is_empty() or DisplayServer.get_name() == "headless":
 		return
+	await RenderingServer.frame_post_draw
+	var result := root.get_texture().get_image().save_png(capture_dir.path_join(name + ".png"))
+	check(result == OK, "saved " + name)
 
-	ok(m.is_boost_pending(), "boost offer opens at run start")
-	ok(m.ui.boost_panel_visible(), "boost panel visible while choosing")
-	var gold0 := int(m.gold)
-	m.call("_skip_boost")
-	ok(not m.is_boost_pending() and not m.ui.boost_panel_visible(),
-	   "skip closes the offer")
-	ok(int(m.gold) == gold0, "skip costs no gold", "%d" % m.gold)
-	ok(int(m.boosts_taken) == 0, "skip applies no boost")
+func _check_pool() -> void:
+	var prices := {"overclock": 120, "reach": 90, "field_repair": 80, "shield": 130,
+		"war_bond": 0, "heavy_splash": 110, "cryo": 90}
+	check(BOOSTS.POOL.size() == prices.size() and BOOSTS.CARDS.size() == prices.size(),
+		"only seven approved cards remain")
+	for id: String in prices:
+		check(BOOSTS.POOL.has(id) and int(BOOSTS.card(id).get("cost", -1)) == prices[id], id + " price and membership")
+	var offers_valid := true
+	for wave in range(1, 17):
+		var first := BOOSTS.choices_for(wave)
+		var second := BOOSTS.choices_for(wave)
+		offers_valid = offers_valid and first == second and first.size() == 3 \
+			and first[0] != first[1] and first[1] != first[2] and first[0] != first[2]
+	check(offers_valid and BOOSTS.choices_for(1) != BOOSTS.choices_for(2), "rotation is deterministic, unique, and changes")
+	check(BOOSTS.choices_for(1, ["reach", "field_repair", "war_bond", "heavy_splash", "cryo"]).size() == 2,
+		"rotation returns fewer cards when necessary")
+	check(BOOSTS.choices_for(1, BOOSTS.POOL).is_empty(), "fully filtered pool returns no cards")
 
-	# 金币不足：卡仍展示但不能消费，状态不变。
-	m.set("gold", 0)
-	m.call("_offer_boosts")
-	var offered: Array[String] = m.current_boost_choices()
-	m.call("_choose_boost", offered[0])
-	ok(int(m.gold) == 0 and int(m.boosts_taken) == 0,
-	   "unaffordable card is rejected")
-	m.call("_skip_boost")
+func _offer(battle: DetourMain, id: String, from_wave: int = 0) -> bool:
+	for completed in range(from_wave, battle.wave_limit):
+		battle.wave_index = completed
+		battle._offer_boosts()
+		if id in battle.current_boost_choices():
+			return true
+	return false
 
-	# 非本轮发牌的卡不能被选择。
-	m.set("gold", 1000)
-	m.call("_offer_boosts")
-	var before := int(m.gold)
-	m.call("_choose_boost", "cryo" if not m.current_boost_choices().has("cryo") else "rapid")
-	ok(int(m.gold) == before, "unoffered card cannot be chosen")
+func _buy(battle: DetourMain, id: String) -> void:
+	check(_offer(battle, id), id + " is obtainable")
+	var before := battle.gold
+	var count := battle.boosts_taken
+	battle._choose_boost(id)
+	var credit := 80 if id == "war_bond" else 0
+	check(battle.gold == before - int(BOOSTS.CARDS[id]["cost"]) + credit
+		and battle.boosts_taken == count + 1 and not battle.is_boost_pending(), id + " exact purchase")
 
-	# 选卡：扣钱、计数、效果写入、面板关闭。
-	m.call("_choose_boost", "overclock" if m.current_boost_choices().has("overclock") else m.current_boost_choices()[0])
-	ok(int(m.boosts_taken) == 1, "chosen card recorded")
-	ok(int(m.gold) < before, "chosen card consumes gold", "%d -> %d" % [before, m.gold])
-	ok(not m.is_boost_pending(), "choice closes the offer")
-	ok(float(m.boost_mods.get("damage_mult", 1.0)) > 1.0,
-	   "damage boost applied", "%.3f" % float(m.boost_mods.get("damage_mult", 1.0)))
+func _check_purchases() -> void:
+	var battle := await _load_battle()
+	check(battle.is_boost_pending() and battle.current_boost_choices().size() == 3, "three cards at normal battle entry")
+	await _capture("boost_offer")
+	battle.gold = 0
+	battle._refresh_hud()
+	var overclock_slot := battle.current_boost_choices().find("overclock")
+	check(overclock_slot >= 0 and battle.ui._boost_buttons[overclock_slot].disabled, "insufficient gold disables card")
+	battle._choose_boost("overclock")
+	check(battle.gold == 0 and battle.boosts_taken == 0 and battle.is_boost_pending(), "unaffordable purchase is rejected")
+	battle._choose_boost("rapid")
+	check(battle.gold == 0 and battle.boosts_taken == 0, "removed card cannot be selected")
+	battle._skip_boost()
+	check(not battle.is_boost_pending() and battle.gold == 0, "skip is free")
+	battle.gold = 5000
+	battle._on_build_choice("cannon", 0)
+	battle._on_build_choice("tesla", 3)
+	var cannon: DetourTower = battle.towers[0]
+	var tesla: DetourTower = battle.towers[3]
+	_buy(battle, "overclock")
+	battle._on_build_choice("cannon", 1)
+	var new_cannon: DetourTower = battle.towers[1]
+	check(is_equal_approx(cannon.run_damage_mult, 1.15) and is_equal_approx(new_cannon.run_damage_mult, 1.15),
+		"existing and newly built towers receive overclock")
+	battle._start_wave()
+	check(is_equal_approx(cannon.run_damage_mult, 1.15), "overclock remains active in the battle")
+	battle._finish_wave()
+	battle.spawn_queue.clear()
+	check(is_equal_approx(cannon.run_damage_mult, 1.0) and is_equal_approx(new_cannon.run_damage_mult, 1.0),
+		"overclock expires for both towers")
+	_buy(battle, "reach")
+	var high_range := float(C.TOWERS["cannon"]["range"]) + C.HIGH_GROUND_RANGE_BONUS + 0.4
+	check(is_equal_approx(cannon.range, high_range) and is_equal_approx(new_cannon.range, high_range),
+		"existing high-ground range retains both bonuses")
+	battle._show_tower_menu_at(cannon, Vector2(150, 150))
+	battle._update_range_ring()
+	check(is_instance_valid(battle.range_ring) and is_equal_approx(battle.range_ring.scale.x, cannon.range),
+		"selected tower ring uses effective range")
+	check(battle.range_ring.rotation.is_zero_approx(), "selected ring lies on the XZ plane")
+	battle.ui.hide_menus()
+	var pad_slot := 7
+	var pad: Vector2i = C.BUILD_CELLS[pad_slot]
+	var range_for_pad := PathManager.tower_range("cannon", pad) + 0.4
+	var coverage := battle.path_manager.coverage_for("cannon", pad, battle.path_manager.get_current_cells(), range_for_pad)
+	var cached: Dictionary = battle.coverage_cache["cannon"][pad_slot]
+	check(cached["cells"] == coverage["cells"], "coverage cache uses the same enhanced range")
+	battle.ui.select_build_type("cannon")
+	battle._touch_pointer = battle.world.main_camera.unproject_position(battle.world.build_pads[pad_slot].global_position)
+	battle._update_build_preview()
+	check(is_instance_valid(battle.build_preview_ring) and is_equal_approx(battle.build_preview_ring.scale.x, range_for_pad)
+		and battle.world.coverage_node_count() == int(coverage["count"]), "build preview, range ring and painted cells agree")
+	check(battle.build_preview_ring.rotation.is_zero_approx(), "preview ring lies on the XZ plane")
+	await _capture("enhanced_coverage")
+	battle._on_build_choice("cannon", pad_slot)
+	check(is_equal_approx(float(battle.towers[pad_slot].range), range_for_pad), "new tower matches its preview range")
+	_buy(battle, "heavy_splash")
+	battle._on_build_choice("cannon", 5)
+	check(is_equal_approx(cannon.splash, 2.05) and is_equal_approx(float(battle.towers[5].splash), 2.05),
+		"shell bonus applies to both high-ground cannons")
+	_buy(battle, "cryo")
+	battle._on_build_choice("tesla", 4)
+	var other_tesla: DetourTower = battle.towers[4]
+	check(is_equal_approx(tesla.slow + tesla.run_slow_bonus, 0.45)
+		and is_equal_approx(tesla.slow_duration + tesla.run_slow_duration_bonus, 1.9)
+		and is_equal_approx(tesla.run_slow_bonus, other_tesla.run_slow_bonus), "existing and new Tesla use bounded cryo")
+	for id: String in ["reach", "heavy_splash", "cryo"]:
+		check(not _offer(battle, id), id + " is absent after its limit")
+	_buy(battle, "shield")
+	check(battle.shield_charges == 1, "shield buys one charge")
+	battle._start_wave()
+	battle._spawn_enemy("boss")
+	var before_hp := battle.core_hp
+	battle._on_enemy_reached_core(battle.enemies.back())
+	check(battle.core_hp == before_hp and battle.shield_charges == 0, "shield blocks one complete core hit")
+	battle._spawn_enemy("scout")
+	battle._on_enemy_reached_core(battle.enemies.back())
+	check(battle.core_hp == before_hp - 1, "second hit damages the core")
+	battle._finish_wave()
+	_buy(battle, "shield")
+	battle._finish_wave()
+	check(battle.shield_charges == 0, "unused shield expires at wave end")
+	battle._on_restart()
+	await scene_changed
+	battle = current_scene as DetourMain
+	check(battle.boosts_taken == 0 and battle._boost_purchases.is_empty() and battle.towers.is_empty()
+		and battle.income_mult == 1.0 and battle.shield_charges == 0
+		and battle.boost_mods["range_bonus"] == 0.0 and battle.boost_mods["damage_mult"] == 1.0
+		and battle.boost_mods["splash_bonus"] == 0.0 and battle.boost_mods["slow_bonus"] == 0.0,
+		"restart clears permanent and wave-local modifiers")
 
-	# 新塔继承运行时修正。
-	m.set("gold", 2000)
-	m.call("_on_build_choice", "minigun", 0)
-	var t = m.towers.get(0)
-	ok(t != null, "tower built after boost")
-	if t != null:
-		ok(is_equal_approx(float(t.run_damage_mult),
-		   float(m.boost_mods.get("damage_mult", 1.0))),
-		   "new tower inherits run modifiers", "%.3f" % float(t.run_damage_mult))
+func _check_repair_and_empty_slots() -> void:
+	for mode: String in ["standard", "siege", "drill"]:
+		var battle := await _load_battle(mode)
+		battle.gold = 2000
+		check(not _offer(battle, "field_repair"), mode + " full core filters repair")
+		battle.core_hp -= 1
+		_buy(battle, "field_repair")
+		check(battle.core_hp == battle.core_hp_max and (mode != "siege" or battle.core_hp == 8),
+			mode + " repair respects core maximum")
+		battle.core_hp -= 3
+		_buy(battle, "field_repair")
+		check(battle.core_hp == battle.core_hp_max - 1 and not _offer(battle, "field_repair"),
+			mode + " second repair applies two points and exhausts the card")
+	var battle := await _load_battle()
+	battle.gold = 2000
+	for id: String in ["reach", "war_bond", "heavy_splash", "cryo"]:
+		_buy(battle, id)
+	battle._offer_boosts()
+	check(battle.current_boost_choices().size() == 2 and battle.ui._boost_buttons[2].disabled
+		and not battle.ui._boost_skip.disabled, "two offers leave one disabled slot and skip stays available")
+	await _capture("boost_empty_slot")
+	var count := battle.boosts_taken
+	battle.ui._on_boost_card(2)
+	check(battle.boosts_taken == count and battle.is_boost_pending(), "empty slot cannot spend")
+	battle.ui._boost_skip.pressed.emit()
+	check(not battle.is_boost_pending(), "skip works with two offers")
 
-	# 提前开波奖励：按剩余准备时间给金币，普通 _start_wave 不给。
-	if m.is_boost_pending():
-		m.call("_skip_boost")
-	m.set("prep_timer", 8.0)
-	var g_before := int(m.gold)
-	m.call("_on_wave_start_requested")
-	var gained := int(m.gold) - g_before
-	ok(gained > 0 and gained <= 24, "early wave grants capped gold", "+%d" % gained)
-	ok(int(m.early_bonus_total) == gained, "early bonus tracked")
-	ok(int(m.wave_index) == 1, "early wave actually started")
-	var g2 := int(m.gold)
-	m.set("wave_index", 1)
-	m.call("_start_wave")
-	ok(int(m.gold) == g2, "direct wave start grants no bonus")
-
-	# 波末：发下一轮牌，并继承准备时间加成。
-	m.call("_apply_boost", "extended_prep")
-	m.set("wave_active", true)
-	m.call("_finish_wave")
-	ok(m.is_boost_pending(), "new offer appears after wave clear")
-	ok(m.ui.boost_panel_visible(), "panel reopens after wave clear")
-	ok(m.prep_timer >= 12.0 + 3.0 - 0.01,
-	   "prep extension applies to next wave", "%.1fs" % m.prep_timer)
-
-	# 防护与经济效果。
-	m.set("shield_charges", 0)
-	m.call("_apply_boost", "shield")
-	ok(int(m.shield_charges) == 2, "shield charges granted")
-	var im := float(m.income_mult)
-	m.call("_apply_boost", "bounty")
-	ok(float(m.income_mult) > im, "income boost applied", "%.2f" % m.income_mult)
-
-	_report()
-
-func _report() -> void:
-	print("--- SUMMARY ---")
-	print("PASS: %d" % _pass)
-	print("FAIL: %d" % _errors.size())
-	print("=== END ===")
+func _check_bond(from_wave: int) -> void:
+	var battle := await _load_battle()
+	check(_offer(battle, "war_bond", from_wave), "war bond offered from wave %d" % (from_wave + 1))
+	var before := battle.gold
+	battle._choose_boost("war_bond")
+	check(battle.gold == before + 80 and is_equal_approx(battle.income_mult, 0.9), "bond grants an immediate 80 with next-wave penalty")
+	battle._start_wave()
+	battle._spawn_enemy("boss")
+	var enemy: DetourEnemy = battle.enemies.back()
+	var normal := roundi(enemy.reward * enemy.bounty_mult)
+	var penalized := roundi(enemy.reward * enemy.bounty_mult * 0.9)
+	var before_kill := battle.gold
+	enemy.take_damage(100000)
+	check(battle.gold - before_kill == penalized and penalized < normal, "bond discounts actual kill payout")
+	var before_clear := battle.gold
+	battle._finish_wave()
+	check(battle.gold - before_clear == C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * battle.wave_index
+		and is_equal_approx(battle.income_mult, 1.0), "bond does not discount the fixed reward and expires")
+	check(not _offer(battle, "war_bond"), "bond unavailable after one use")

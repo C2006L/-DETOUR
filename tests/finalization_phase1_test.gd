@@ -73,17 +73,14 @@ func _check_preparation(mode: String, seconds: float) -> void:
 		battle._refresh_hud()
 		_check(battle.ui.lbl_status.text.ends_with("%ds" % int(seconds)), mode + " HUD shows its post-wave preparation time")
 		await _capture("prep_" + mode)
-	# Wave 2 still offers the existing +3 second card. Exercise its normal purchase path.
-	battle._choose_boost("extended_prep")
-	_check(is_equal_approx(float(battle.boost_mods.get("prep_bonus", 0.0)), 3.0),
-		mode + " existing preparation card still applies")
+	battle._skip_boost()
 	battle._on_wave_start_requested()
 	_check(battle.wave_active and battle.wave_index == 2 and battle.early_bonus_total == 24,
 		mode + " retains early start and its reward")
 	battle.spawn_queue.clear()
 	await process_frame
 	await process_frame
-	_check(is_equal_approx(battle.prep_timer, seconds + 3.0), mode + " wave 3 adds the card to its own base")
+	_check(is_equal_approx(battle.prep_timer, seconds), mode + " retains its own duration again in wave 3")
 
 func _check_splash() -> void:
 	var battle := await _load_battle()
@@ -204,7 +201,10 @@ func _remaining_path_is_contiguous(battle: DetourMain, enemy: DetourEnemy) -> bo
 
 func _check_stranded_enemy() -> void:
 	var battle := await _load_battle()
+	battle._start_wave()
+	battle.spawn_queue.clear()
 	var enemy := _spawn_at(battle, "scout", Vector2i(9, 4))
+	enemy.set_physics_process(false)
 	var before := battle.gold
 	var old_path := enemy.path.duplicate()
 	var behind := Vector2i(6, 4)
@@ -217,7 +217,10 @@ func _check_stranded_enemy() -> void:
 	preview = battle._preview_wall(ahead)
 	_check(bool(preview["route_connected"]) and not bool(preview["ok"]),
 		"wall preview separates a connected map from a trapped enemy")
-	battle.ui.show_terrain_panel("build_wall", ahead, preview, battle.gold, 1)
+	battle._on_terrain_mode_requested("wall")
+	battle.capture_hover_cell = ahead
+	battle._touch_pointer = battle.world.main_camera.unproject_position(C.grid_to_world(ahead.x, ahead.y))
+	battle._update_terrain_preview()
 	_check(not battle.ui.terrain_confirm_enabled() and battle.ui._terrain_detail.text.contains("全局路线：连通")
 		and battle.ui._terrain_detail.text.contains("困住场上敌人"), "wall panel separates the two checks and disables confirmation")
 	await _capture("wall_live_enemy_blocked")

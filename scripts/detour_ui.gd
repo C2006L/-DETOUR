@@ -127,6 +127,7 @@ var boost_panel: PanelContainer = null
 var _boost_buttons: Array[Button] = []
 var _boost_skip: Button = null
 var _boost_ids: Array[String] = []
+var _boost_costs: Array[int] = []
 var result_title: Label
 var result_detail: Label
 var selected_slot: int = -1
@@ -685,7 +686,7 @@ func _build_boost_panel() -> void:
 
 	var hint := Label.new()
 	hint.name = "BoostHint"
-	hint.text = "选择一项立即生效；跳过则本波保持原样"
+	hint.text = "选择一项，或跳过并继续准备"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 11)
 	hint.add_theme_color_override("font_color", TEXT_DIM)
@@ -707,7 +708,7 @@ func _build_boost_panel() -> void:
 	var skip_row := HBoxContainer.new()
 	skip_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(skip_row)
-	_boost_skip = _make_button("跳过强化  ›", "不消费金币，直接进入本波")
+	_boost_skip = _make_button("跳过强化  ›", "不消费金币，继续准备")
 	_boost_skip.custom_minimum_size = Vector2(150, 30)
 	_boost_skip.add_theme_font_size_override("font_size", 11)
 	skip_row.add_child(_boost_skip)
@@ -720,6 +721,7 @@ func _on_boost_card(index: int) -> void:
 ## cards: [{"id","name","cost","desc","tag"}...]，gold 用于禁用买不起的卡。
 func show_boost_cards(cards: Array, gold: int) -> void:
 	_boost_ids = []
+	_boost_costs = []
 	for i in range(3):
 		var b: Button = _boost_buttons[i]
 		if i < cards.size():
@@ -727,17 +729,20 @@ func show_boost_cards(cards: Array, gold: int) -> void:
 			var id := String(d.get("id", ""))
 			var cost := int(d.get("cost", 0))
 			_boost_ids.append(id)
+			_boost_costs.append(cost)
 			b.text = "%s\n◆%d · %s" % [String(d.get("name", "")), cost, String(d.get("desc", ""))]
 			b.tooltip_text = "%s｜%s" % [String(d.get("tag", "")), String(d.get("desc", ""))]
 			b.disabled = gold < cost
 		else:
-			b.text = "—"
+			b.text = "暂无可选强化"
+			b.tooltip_text = ""
 			b.disabled = true
 	boost_panel.visible = true
 
 func hide_boost_cards() -> void:
 	boost_panel.visible = false
 	_boost_ids = []
+	_boost_costs = []
 
 func boost_panel_visible() -> bool:
 	return boost_panel != null and boost_panel.visible
@@ -953,6 +958,8 @@ func is_point_over_ui(p: Vector2) -> bool:
 	return false
 
 func update_hud(gold: int, hp: int, wave: int, total: int, status: String, hp_max: int = C.CORE_HP) -> void:
+	for i in range(_boost_costs.size()):
+		_boost_buttons[i].disabled = gold < _boost_costs[i]
 	lbl_gold.text = "%d" % gold
 	lbl_core.text = "%d / %d" % [hp, hp_max]
 	lbl_core.add_theme_color_override("font_color", RED if hp <= 3 else CYAN)

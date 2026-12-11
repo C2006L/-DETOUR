@@ -104,14 +104,14 @@ func run(h) -> void:
 	var list_a: Array = m.coverage_cache["minigun"]
 	var cache_a: int = int((list_a[3] as Dictionary)["count"])
 	var live_a: int = int(m.path_manager.coverage_for("minigun", C.BUILD_CELLS[3],
-		m.path_manager.get_current_cells())["count"])
+		m.path_manager.get_current_cells(), PathManager.tower_range("minigun", C.BUILD_CELLS[3]))["count"])
 	m.path_manager.apply_terrain_change("clear_rubble", C.R1_CELL)
 	m.path_manager.apply_terrain_change("clear_rubble", C.R2_CELL)
 	m._recompute_coverage_cache()
 	var list_b: Array = m.coverage_cache["minigun"]
 	var cache_b: int = int((list_b[3] as Dictionary)["count"])
 	var live_b: int = int(m.path_manager.coverage_for("minigun", C.BUILD_CELLS[3],
-		m.path_manager.get_current_cells())["count"])
+		m.path_manager.get_current_cells(), PathManager.tower_range("minigun", C.BUILD_CELLS[3]))["count"])
 	h.ok(cache_a == live_a and cache_b == live_b and m.coverage_cache.size() == C.TOWERS.size(),
 		"V045-PREVIEW-03 覆盖缓存与正式路线实时一致",
 		"A=%d/%d B=%d/%d types=%d" % [cache_a, live_a, cache_b, live_b, m.coverage_cache.size()])

@@ -51,6 +51,15 @@ func _plan(tag: String) -> Array:
 	return common + auto
 
 func _initialize() -> void:
+	var options := {}
+	for arg in OS.get_cmdline_user_args():
+		var pair := arg.split("=", true, 1)
+		if pair.size() == 2:
+			options[pair[0]] = pair[1]
+	if options.has("--policy"):
+		await _run_comparison(String(options.get("--mode", "standard")), String(options["--policy"]),
+			String(options.get("--capture-result", "")))
+		return
 	Engine.time_scale = 8.0
 	for tag in ["A", "B", "C"]:
 		await _run(tag)
@@ -72,6 +81,96 @@ func _load() -> void:
 	await process_frame
 	await process_frame
 	m = current_scene
+
+# Each policy reuses the same build order and spends only actual session funds.
+func _run_comparison(mode: String, policy: String, capture_path: String) -> void:
+	var session = root.get_node("DetourSession")
+	if not session.MODES.has(mode) or policy not in ["skip", "normal", "economy", "tower", "late_bond"]:
+		push_error("Unknown economy mode or policy")
+		quit(2)
+		return
+	session.select_mode(mode)
+	_tag = mode + "/" + policy
+	await _load()
+	m.ui._on_speed()
+	var plan := _plan("A")
+	var done := {}
+	for wave in range(1, m.wave_limit + 1):
+		var opening: int = m.gold
+		var hp_before: int = m.core_hp
+		var kills_before: int = m._kills
+		var leaked_before: int = m.leaked
+		var cost := _spend(plan, done, wave)
+		var after_build: int = m.gold
+		var card := _choose_for_policy(policy, wave)
+		var card_cost := int(BOOSTS.card(card).get("cost", 0))
+		var supply: int = m.gold - after_build + card_cost
+		var before_start: int = m.gold
+		m._on_wave_start_requested()
+		var early: int = m.gold - before_start
+		var after_start: int = m.gold
+		var frames := 0
+		while m.wave_active and not m.game_over and frames < 12000:
+			await process_frame
+			frames += 1
+		if m.wave_active:
+			push_error("Wave %d did not finish within the frame budget" % wave)
+			quit(2)
+			return
+		var fixed := 0 if m.game_over else C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave
+		var settlements: int = m._kills - kills_before + m.leaked - leaked_before
+		var expected := 0
+		for group in C.WAVES[wave - 1]:
+			expected += int(group["count"])
+		if (not m.game_over or m.core_hp > 0) and settlements != expected:
+			push_error("Wave %d settlement count differs from its configuration" % wave)
+			quit(2)
+			return
+		var levels := [0, 0, 0]
+		for tower: DetourTower in m.towers.values():
+			levels[tower.level - 1] += 1
+		print("ECON_ROW ", JSON.stringify({"mode": mode, "policy": policy, "wave": wave,
+			"opening": opening, "build": cost["build"], "upgrade": cost["upgrade"],
+			"boost": card, "boost_cost": card_cost, "supply": supply, "early": early,
+			"kills": m._kills - kills_before, "kill_gold": m.gold - after_start - fixed,
+			"fixed": fixed, "closing": m.gold, "hp_before": hp_before, "hp": m.core_hp,
+			"leaked": m.leaked - leaked_before, "towers": m.towers.size(), "levels": levels}))
+		if m.game_over:
+			break
+	var won: bool = m.game_over and m.core_hp > 0 and m.wave_index == m.wave_limit \
+		and m.ui.result_title.text.replace(" ", "").contains("守住")
+	print("ECON_FINAL ", JSON.stringify({"mode": mode, "policy": policy, "won": won,
+		"wave": m.wave_index, "hp": m.core_hp, "gold": m.gold, "boosts": m.boosts_taken}))
+	if not capture_path.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		if root.get_texture().get_image().save_png(capture_path) != OK:
+			push_error("Could not save economy result screenshot")
+			won = false
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
+	quit(0 if won else 1)
+
+func _choose_for_policy(policy: String, wave: int) -> String:
+	var preference: Array[String] = []
+	match policy:
+		"normal":
+			if m.core_hp <= m.core_hp_max - 2:
+				preference.append("field_repair")
+			if wave in [8, 11, 12, 15, 16]:
+				preference.append_array(["overclock", "shield"])
+			preference.append_array(["reach", "cryo", "heavy_splash"])
+		"economy":
+			preference = ["war_bond"]
+		"tower":
+			preference = ["heavy_splash", "cryo", "reach", "overclock"]
+		"late_bond":
+			if wave >= 12:
+				preference = ["war_bond"]
+	for id in preference:
+		if id in m.current_boost_choices() and m.gold >= int(BOOSTS.CARDS[id]["cost"]):
+			m._choose_boost(id)
+			return id
+	m._skip_boost()
+	return ""
 
 func _run(tag: String) -> void:
 	_tag = tag
@@ -139,8 +238,8 @@ func _pick_boost() -> void:
 	if not m.is_boost_pending():
 		return
 	var ids: Array[String] = m.current_boost_choices()
-	var preference := ["overclock", "rapid", "reach", "cryo", "heavy_splash",
-		"bounty", "shield", "field_repair", "extended_prep", "war_bond"]
+	var preference := ["overclock", "reach", "cryo", "heavy_splash",
+		"shield", "field_repair", "war_bond"]
 	for id in preference:
 		if not ids.has(id):
 			continue
@@ -150,7 +249,8 @@ func _pick_boost() -> void:
 			return
 	m._skip_boost()
 
-func _spend(plan: Array, done: Dictionary, stage: int) -> void:
+func _spend(plan: Array, done: Dictionary, stage: int) -> Dictionary:
+	var spent := {"build": 0, "upgrade": 0}
 	for i in range(plan.size()):
 		var action: Dictionary = plan[i]
 		if int(action["stage"]) > stage or done.has(i):
@@ -166,7 +266,9 @@ func _spend(plan: Array, done: Dictionary, stage: int) -> void:
 				continue
 			if int(m.gold) < cost:
 				continue
+			var before: int = m.gold
 			m._on_upgrade_requested(slot)
+			spent["upgrade"] += before - int(m.gold)
 			_log("ECON ACTION layout=%s wave=%d UPGRADE slot=%d cost=%d gold_after=%d" % [
 				_current_tag(), stage, slot, cost, int(m.gold)])
 			done[i] = true
@@ -178,10 +280,13 @@ func _spend(plan: Array, done: Dictionary, stage: int) -> void:
 			var price: int = int(C.TOWERS[kind]["cost"])
 			if int(m.gold) < price:
 				continue
+			var before: int = m.gold
 			m._on_build_choice(kind, slot)
+			spent["build"] += before - int(m.gold)
 			_log("ECON ACTION layout=%s wave=%d BUILD %s slot=%d cost=%d gold_after=%d" % [
 				_current_tag(), stage, kind, slot, price, int(m.gold)])
 			done[i] = true
+	return spent
 
 var _tag: String = ""
 func _current_tag() -> String:

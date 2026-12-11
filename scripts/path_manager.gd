@@ -297,11 +297,16 @@ static func has_line_of_sight(src_grid, from_cell: Vector2i, to_pos: Vector3) ->
 static func is_high_ground(cell: Vector2i) -> bool:
 	return C.HIGH_GROUND_PADS.has(cell)
 
-# 遍历全部 10 个建造平台，得到 {pad, count, cells} 数组（按 BUILD_CELLS 顺序）
-func coverage_all(type: String, path: Array) -> Array:
+static func tower_range(type: String, pad: Vector2i) -> float:
+	if not C.TOWERS.has(type):
+		return 0.0
+	return float(C.TOWERS[type]["range"]) + (C.HIGH_GROUND_RANGE_BONUS if is_high_ground(pad) else 0.0)
+
+# 按 BUILD_CELLS 顺序计算各平台的实际射程覆盖。
+func coverage_all(type: String, path: Array, range_bonus: float = 0.0) -> Array:
 	var out: Array = []
 	for pad in C.BUILD_CELLS:
-		var cov := coverage_for(type, pad, path)
+		var cov := coverage_for(type, pad, path, tower_range(type, pad) + range_bonus)
 		out.append({"pad": pad, "count": cov["count"], "cells": (cov["cells"] as Array).duplicate()})
 	return out
 

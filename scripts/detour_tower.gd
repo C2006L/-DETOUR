@@ -32,7 +32,6 @@ var base_splash: float = 0.0
 
 # V1.0 波间强化：本局叠加的运行时修正，不写回 DetourConfig 基础数值。
 var run_damage_mult: float = 1.0
-var run_rate_mult: float = 1.0     # <1 表示更快
 var run_range_bonus: float = 0.0
 var run_splash_bonus: float = 0.0
 var run_slow_bonus: float = 0.0
@@ -40,7 +39,6 @@ var run_slow_duration_bonus: float = 0.0
 
 func apply_run_mods(mods: Dictionary) -> void:
 	run_damage_mult = float(mods.get("damage_mult", run_damage_mult))
-	run_rate_mult = float(mods.get("rate_mult", run_rate_mult))
 	run_range_bonus = float(mods.get("range_bonus", run_range_bonus))
 	run_splash_bonus = float(mods.get("splash_bonus", run_splash_bonus))
 	run_slow_bonus = float(mods.get("slow_bonus", run_slow_bonus))
@@ -79,8 +77,9 @@ func setup(type: String, slot: int, ref: Node) -> void:
 	slot_index = slot
 	main_ref = ref
 	var cfg: Dictionary = DetourConfig.TOWERS[type]
-	range = float(cfg["range"])
-	base_range = range
+	var pad: Vector2i = DetourConfig.BUILD_CELLS[slot]
+	base_range = PathManager.tower_range(type, pad)
+	range = base_range
 	damage = float(cfg["damage"])
 	interval = float(cfg["interval"])
 	splash = float(cfg.get("splash", 0.0))
@@ -90,11 +89,9 @@ func setup(type: String, slot: int, ref: Node) -> void:
 	projectile_speed = float(cfg.get("projectile_speed", 0.0))
 	invested = int(cfg["cost"])
 	# V0.5.1 高地联动：地图制高点提供小幅射程与爆炸半径加成（叠加，不改基础数值）
-	on_high_ground = PathManager.is_high_ground(DetourConfig.BUILD_CELLS[slot])
-	if on_high_ground:
-		range += DetourConfig.HIGH_GROUND_RANGE_BONUS
-		if splash > 0.0:
-			splash += DetourConfig.HIGH_GROUND_SPLASH_BONUS
+	on_high_ground = PathManager.is_high_ground(pad)
+	if on_high_ground and splash > 0.0:
+		splash += DetourConfig.HIGH_GROUND_SPLASH_BONUS
 
 	match type:
 		"minigun": model = DetourModels.build_minigun()
@@ -245,7 +242,7 @@ func _can_attack(e: DetourEnemy) -> bool:
 func _do_fire(target: DetourEnemy) -> void:
 	_fire(target)
 	shots_fired += 1
-	cooldown = interval * run_rate_mult / float(DetourConfig.UPGRADE_RATE_MULT[clampi(level - 1, 0, 2)])
+	cooldown = interval / float(DetourConfig.UPGRADE_RATE_MULT[clampi(level - 1, 0, 2)])
 	_stall_time = 0.0
 
 # 兼容入口：只做校验并返回当前锁定目标，不再产生"每帧重选"的副作用。

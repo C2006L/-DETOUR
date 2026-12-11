@@ -28,6 +28,7 @@ var shield_charges: int = 0
 var early_bonus_total: int = 0
 var boosts_taken: int = 0
 var _boost_ids: Array[String] = []
+var _boost_purchases: Dictionary = {}
 var _boost_pending: bool = false
 
 var enemies: Array[DetourEnemy] = []
@@ -101,7 +102,7 @@ func _ready() -> void:
 	session = get_node_or_null("/root/DetourSession")
 	_apply_session_config()
 	boost_mods = {
-		"damage_mult": 1.0, "rate_mult": 1.0, "range_bonus": 0.0,
+		"damage_mult": 1.0, "range_bonus": 0.0,
 		"splash_bonus": 0.0, "slow_bonus": 0.0, "slow_duration_bonus": 0.0,
 	}
 	path_manager = PathManager.new()
@@ -254,8 +255,8 @@ func _update_range_ring() -> void:
 			var torus := TorusMesh.new()
 			torus.inner_radius = 0.96
 			torus.outer_radius = 1.0
-			torus.rings = 6
-			torus.ring_segments = 48
+			torus.rings = 48
+			torus.ring_segments = 6
 			range_ring.mesh = torus
 			_range_ring_mat = StandardMaterial3D.new()
 			_range_ring_mat.albedo_color = C.C_CYAN
@@ -263,7 +264,6 @@ func _update_range_ring() -> void:
 			_range_ring_mat.emission = C.C_CYAN
 			_range_ring_mat.emission_energy_multiplier = 0.9
 			range_ring.material_override = _range_ring_mat
-			range_ring.rotation.x = PI * 0.5
 			add_child(range_ring)
 		range_ring.visible = true
 		range_ring.global_position = tw.global_position + Vector3(0, 0.30, 0)
@@ -362,7 +362,8 @@ func _finish_wave() -> void:
 	if wave_index >= wave_limit:
 		_end_game(true)
 	else:
-		prep_timer = _base_prep_time + float(boost_mods.get("prep_bonus", 0.0))
+		_clear_wave_boosts()
+		prep_timer = _base_prep_time
 		_audio_music("prep")
 		ui.set_terrain_enabled(true)
 		var bonus := C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave_index
@@ -388,7 +389,11 @@ func _on_wave_start_requested() -> void:
 func _offer_boosts() -> void:
 	if game_over or wave_index >= wave_limit or ui == null:
 		return
-	_boost_ids = BOOSTS.choices_for(wave_index + 1)
+	var unavailable: Array[String] = []
+	for id in BOOSTS.POOL:
+		if not _boost_available(id):
+			unavailable.append(id)
+	_boost_ids = BOOSTS.choices_for(wave_index + 1, unavailable)
 	var cards: Array = []
 	for id in _boost_ids:
 		cards.append(BOOSTS.card(id))
@@ -414,7 +419,7 @@ func _skip_boost() -> void:
 	_show_toast("已跳过本波强化")
 
 func _choose_boost(id: String) -> void:
-	if not _boost_pending or not BOOSTS.CARDS.has(id) or not _boost_ids.has(id):
+	if not _boost_pending or not _boost_ids.has(id) or not _boost_available(id):
 		return
 	var card: Dictionary = BOOSTS.card(id)
 	var cost := int(card.get("cost", 0))
@@ -424,36 +429,45 @@ func _choose_boost(id: String) -> void:
 		return
 	gold -= cost
 	boosts_taken += 1
+	_boost_purchases[id] = int(_boost_purchases.get(id, 0)) + 1
 	_apply_boost(id)
 	_dismiss_boost_panel()
-	_show_toast("已启用「%s」 · -%d 金" % [String(card.get("name", id)), cost])
+	var receipt := "+80 金 · 下一波击杀收益 -10%" if id == "war_bond" else "-%d 金" % cost
+	_show_toast("已启用「%s」 · %s" % [String(card.get("name", id)), receipt])
 	_refresh_hud()
+
+func _boost_available(id: String) -> bool:
+	var limit := int(BOOSTS.card(id).get("limit", 0))
+	return (limit == 0 or int(_boost_purchases.get(id, 0)) < limit) \
+		and (id != "field_repair" or core_hp < core_hp_max)
 
 func _apply_boost(id: String) -> void:
 	match id:
 		"overclock":
-			boost_mods["damage_mult"] = float(boost_mods.get("damage_mult", 1.0)) * 1.15
-		"rapid":
-			boost_mods["rate_mult"] = float(boost_mods.get("rate_mult", 1.0)) * 0.88
+			boost_mods["damage_mult"] = 1.15
 		"reach":
-			boost_mods["range_bonus"] = float(boost_mods.get("range_bonus", 0.0)) + 0.4
-		"bounty":
-			income_mult *= 1.25
+			boost_mods["range_bonus"] = 0.4
+			_recompute_coverage_cache()
 		"field_repair":
-			core_hp = mini(core_hp + 2, C.CORE_HP)
+			core_hp = mini(core_hp + 2, core_hp_max)
 		"shield":
-			shield_charges += 2
-		"extended_prep":
-			boost_mods["prep_bonus"] = float(boost_mods.get("prep_bonus", 0.0)) + 3.0
+			shield_charges = 1
 		"war_bond":
 			gold += 80
-			income_mult *= 0.9
+			income_mult = 0.9
 		"heavy_splash":
-			boost_mods["splash_bonus"] = float(boost_mods.get("splash_bonus", 0.0)) + 0.4
+			boost_mods["splash_bonus"] = 0.4
 		"cryo":
-			boost_mods["slow_bonus"] = float(boost_mods.get("slow_bonus", 0.0)) + 0.1
-			boost_mods["slow_duration_bonus"] = float(boost_mods.get("slow_duration_bonus", 0.0)) + 0.4
+			boost_mods["slow_bonus"] = 0.1
+			boost_mods["slow_duration_bonus"] = 0.4
 	_apply_run_mods_to_towers()
+
+func _clear_wave_boosts() -> void:
+	income_mult = 1.0
+	shield_charges = 0
+	if float(boost_mods["damage_mult"]) != 1.0:
+		boost_mods["damage_mult"] = 1.0
+		_apply_run_mods_to_towers()
 
 func _apply_run_mods_to_towers() -> void:
 	for slot in towers:
@@ -920,8 +934,8 @@ func _rebuild_build_preview(type: String) -> void:
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.96
 	torus.outer_radius = 1.0
-	torus.rings = 6
-	torus.ring_segments = 48
+	torus.rings = 48
+	torus.ring_segments = 6
 	ring.mesh = torus
 	var rm := StandardMaterial3D.new()
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -931,7 +945,6 @@ func _rebuild_build_preview(type: String) -> void:
 	rm.emission = C.C_CYAN
 	rm.emission_energy_multiplier = 0.5
 	ring.material_override = rm
-	ring.rotation.x = PI * 0.5
 	ring.position.y = 0.16
 	ghost.add_child(ring)
 	build_preview_ring = ring
@@ -972,7 +985,7 @@ func _update_build_preview() -> void:
 	# V0.5.3 修复：预览射程环/覆盖/面板数值统一用【实际生效射程】。
 	# 旧版这三处都用表内基础射程，而高地平台建塔后 range 会 +0.6，
 	# 导致面板同时显示"真实射程 4.5"和"高地制高点：射程 +0.6"，自相矛盾。
-	var eff_range: float = float(cfg["range"]) + (C.HIGH_GROUND_RANGE_BONUS if on_high else 0.0)
+	var eff_range := PathManager.tower_range(type, pad_cell) + float(boost_mods["range_bonus"])
 	var affordable := gold >= int(cfg["cost"])
 	var tint: Color = C.C_CYAN if affordable else C.C_RED
 	if build_preview_mat != null:
@@ -1409,7 +1422,7 @@ func _recompute_coverage_cache() -> void:
 	var path: Array = path_manager.get_current_cells()
 	coverage_cache.clear()
 	for t in C.TOWERS:
-		coverage_cache[t] = path_manager.coverage_all(String(t), path)
+		coverage_cache[t] = path_manager.coverage_all(String(t), path, float(boost_mods["range_bonus"]))
 	# 若此时正处于建造预览，强制下一帧按新路线刷新覆盖显示
 	if ui.selected_build_type() != "":
 		_preview_type = ""
@@ -1762,6 +1775,7 @@ func _show_toast(text: String) -> void:
 
 func _end_game(victory: bool) -> void:
 	game_over = true
+	_clear_wave_boosts()
 	_audio_jingle("victory" if victory else "defeat")
 	if guardian != null and is_instance_valid(guardian):
 		guardian.set_outcome(victory)
