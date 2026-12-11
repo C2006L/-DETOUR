@@ -52,7 +52,8 @@ func _victory_run() -> void:
 	_ok(m.game_over and m.wave_index == C.WAVES.size(),
 		"SMOKE-2 满塔配置 %d 波通关" % C.WAVES.size(),
 		"wave=%d frames=%d" % [m.wave_index, frames])
-	_ok(m.core_hp > 0 and m.ui.result_title.text.replace(" ", "").contains("守住"),
+	_ok(m.core_hp > 0 and m.ui.result_title.text.replace(" ", "").contains("守住")
+		and m.ui.result_detail.text.begins_with("完成波次 %d / %d" % [m.wave_index, m.wave_limit]),
 		"SMOKE-3 胜利面板正确", "core=%d" % m.core_hp)
 
 func _defeat_run() -> void:
@@ -67,4 +68,6 @@ func _defeat_run() -> void:
 		frames += 1
 	_ok(m.game_over and m.core_hp == 0, "SMOKE-5 无塔配置核心失守",
 		"frames=%d core=%d" % [frames, m.core_hp])
-	_ok(m.ui.result_title.text.replace(" ", "").contains("失守"), "SMOKE-6 失败面板正确")
+	_ok(m.ui.result_title.text.replace(" ", "").contains("失守")
+		and m.ui.result_detail.text.begins_with("失败波次 %d / %d" % [m.wave_index, m.wave_limit]),
+		"SMOKE-6 失败面板正确")

@@ -1187,7 +1187,7 @@ func _update_terrain_preview() -> void:
 			world.clear_predicted_route()
 			world.show_hover_cell(cell, C.C_CYAN)
 			ui.show_terrain_panel(op, cell, info, gold, wall_n)
-			ui.set_status_override("拆除自建墙 (%d,%d) · 无金币返还" % [cell.x, cell.y])
+			ui.set_status_override("自建墙 (%d,%d) · 拆除返还%d金币" % [cell.x, cell.y, C.WALL_REFUND])
 		else:
 			var ok := bool(info["ok"])
 			var state := "invalid"
@@ -1383,7 +1383,7 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 			world.remove_wall(cell)
 			gold += C.WALL_REFUND
 			spawn_explosion(C.grid_to_world(cell.x, cell.y, 0.3), false)
-			_show_toast("已拆墙 · 返还 %d 金" % C.WALL_REFUND)
+			_show_toast("已拆墙 · 返还%d金币" % C.WALL_REFUND)
 		"clear_rubble":
 			gold += C.RUBBLE_REWARD
 			var node := _rubble_near(C.grid_to_world(cell.x, cell.y, 0.2))
@@ -1821,8 +1821,9 @@ func _end_game(victory: bool) -> void:
 	_discard_terrain_preview()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
-	ui.show_result(victory, "完成波次 %d / %d  ·  击毁 %d 个敌人  ·  剩余金币 %d"
-		% [wave_index, wave_limit, _kills, gold])
+	var wave_label := "完成波次" if victory else "失败波次"
+	ui.show_result(victory, "%s %d / %d  ·  击毁 %d 个敌人  ·  剩余金币 %d"
+		% [wave_label, wave_index, wave_limit, _kills, gold])
 	if session != null and session.has_method("record_result"):
 		session.record_result(victory, wave_index, _kills)
 	_refresh_hud()

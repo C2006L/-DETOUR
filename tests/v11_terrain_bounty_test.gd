@@ -72,10 +72,19 @@ func _run_all() -> void:
 		   float(m.call("_wall_bounty_mult")), built])
 
 	# --- 拆墙返还 ---
+	var wall := Vector2i(6, 4)
+	m._on_terrain_mode_requested("wall")
+	m.capture_hover_cell = wall
+	m._touch_pointer = m.world.main_camera.unproject_position(C.grid_to_world(wall.x, wall.y))
+	m._update_terrain_preview()
+	ok(m.ui._status_override.contains("拆除返还10金币"), "wall hover shows the 10-gold refund")
+	ok(m.ui.terrain_confirm_enabled() and m.ui._terrain_detail.text.contains("拆除返还10金币"),
+	   "wall confirmation panel shows the same refund")
 	var gold_before: int = int(m.gold)
-	m.call("_execute_terrain", "remove_wall", Vector2i(6, 4))
-	ok(int(m.gold) == gold_before + int(C.WALL_REFUND),
+	m.ui.terrain_confirm_requested.emit()
+	ok(not m.path_manager.grid.is_wall(wall) and int(m.gold) == gold_before + 10,
 	   "removing own wall refunds gold", "%d -> %d" % [gold_before, int(m.gold)])
+	m._cancel_terrain_mode()
 
 	# --- 击杀赏金真实结算 ---
 	m.set("gold", 0)

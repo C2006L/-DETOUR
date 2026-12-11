@@ -1074,7 +1074,7 @@ func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: 
 		"build_wall":
 			cost_text = "费用 -%d 金（当前 %d）" % [C.WALL_COST, gold_now]
 		"remove_wall":
-			cost_text = "拆除自建墙 · 返还 +%d 金" % C.WALL_REFUND
+			cost_text = "拆除返还%d金币" % C.WALL_REFUND
 		_:
 			cost_text = "回收 +%d 金（当前 %d）" % [C.RUBBLE_REWARD, gold_now]
 	# V0.4.5：同时显示"路径段数"与"路线格数"，让玩家理解路线长短变化。
@@ -1114,8 +1114,7 @@ func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: 
 		bounty_hint = "✦ 导流奖金 · 全体击杀赏金 +%d%%" % int(roundf(after * 100.0))
 	elif ok and op == "remove_wall":
 		var after := maxf(0.0, float(wall_n - 1) * float(C.WALL_BOUNTY_PER_WALL))
-		bounty_hint = "全体击杀赏金回落至 +%d%% · 返还 %d 金" % [
-			int(roundf(after * 100.0)), C.WALL_REFUND]
+		bounty_hint = "全体击杀赏金回落至 +%d%%" % int(roundf(after * 100.0))
 	if route_hint != "" or window_hint != "" or bounty_hint != "" \
 			or String(info.get("strategic_hint", "")) != "":
 		# V0.5.2：把"这次操作的战略后果"集中在这一块显示，
