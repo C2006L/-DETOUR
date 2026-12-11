@@ -198,26 +198,19 @@ func _compute_progress() -> float:
 		_cum = PathManager.cumulative_lengths(path)
 	return PathManager.path_progress_cached(path, _cum, path_index, global_position)
 
-# V0.5 动态重寻路：路线变化后从敌人当前所在格接入新分支，保持进度连续。
-# 找到当前世界坐标最接近的路线格，以该格为新的路径起点重建 path。
-# 因路线的公共入口/终点段相同，敌人实际是在分支段上切换，进度自然衔接。
-func reroute(new_points: Array[Vector3]) -> void:
-	if new_points.is_empty():
+# 保留已走过的路点用于进度计算，从当前格中心接上已验证的剩余路径。
+# 改道本身不触发到达，最终路点仍由物理移动处理。
+func reroute(remaining_points: Array[Vector3]) -> void:
+	if remaining_points.is_empty() or path_index >= path.size():
 		return
-	var best_idx := 0
-	var best_dist := INF
-	for i in range(new_points.size()):
-		var d := new_points[i].distance_to(global_position)
-		if d < best_dist:
-			best_dist = d
-			best_idx = i
-	path = new_points.duplicate()
+	var travelled := path.slice(0, path_index)
+	if not travelled.is_empty() and travelled.back().is_equal_approx(remaining_points[0]):
+		travelled.pop_back()
+	path_index = travelled.size()
+	travelled.append_array(remaining_points)
+	path = travelled
 	_cum = PathManager.cumulative_lengths(path)
-	# 从最近点的下一个点继续；若已在末端则直接到核心
-	path_index = mini(best_idx + 1, path.size())
 	progress = _compute_progress()
-	if path_index >= path.size():
-		reached_core.emit(self)
 
 func apply_slow(factor: float, duration: float) -> void:
 	slow_factor = minf(slow_factor, 1.0 - factor)

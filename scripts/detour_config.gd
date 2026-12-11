@@ -204,15 +204,15 @@ const ENEMIES := {
 	},
 	"mech": {
 		"name": "重装机甲", "hp": 150.0, "speed": 1.1, "reward": 25, "core_damage": 2,
-		"radius": 0.48, "bar_y": 1.05, "armor": 0.0, "gap": 1.35, "boss": false,
+		"radius": 0.48, "bar_y": 1.80, "armor": 0.0, "gap": 1.35, "boss": false,
 	},
 	"shield": {
 		"name": "护盾机兵", "hp": 280.0, "speed": 0.95, "reward": 40, "core_damage": 2,
-		"radius": 0.52, "bar_y": 1.05, "armor": 0.35, "gap": 1.60, "boss": false,
+		"radius": 0.52, "bar_y": 1.80, "armor": 0.35, "gap": 1.60, "boss": false,
 	},
 	"boss": {
 		"name": "攻城核心原型", "hp": 1200.0, "speed": 0.62, "reward": 180, "core_damage": 5,
-		"radius": 0.78, "bar_y": 1.75, "armor": 0.25, "gap": 2.60, "boss": true,
+		"radius": 0.78, "bar_y": 2.95, "armor": 0.25, "gap": 2.60, "boss": true,
 	},
 }
 

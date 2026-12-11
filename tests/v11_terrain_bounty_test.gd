@@ -111,7 +111,7 @@ func _run_all() -> void:
 	ok(m.path_manager.route_available("mid"), "mid route opens after double clear")
 	var e3 = DetourEnemy.new()
 	m.add_child(e3)
-	e3.route_key = "mid"
+	e3.setup("scout", m.path_manager.route_world_points("mid"), m.path_manager, "mid")
 	e3.bounty_mult = float(C.ROUTE_BOUNTY["mid"])
 	m.enemies.append(e3)
 	var mid_mult: float = float(C.ROUTE_BOUNTY["mid"])

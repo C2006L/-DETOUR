@@ -18,6 +18,7 @@ var session: Node = null
 var wave_active: bool = false
 var game_over: bool = false
 var prep_timer: float = C.PREP_TIME
+var _base_prep_time: float = C.PREP_TIME
 
 # V1.0 波间强化：运行时修正只作用于本局，跳过时保持 V0.9 原始数值。
 var boost_mods: Dictionary = {}
@@ -156,7 +157,8 @@ func _apply_session_config() -> void:
 	var cfg: Dictionary = session.config()
 	gold = int(cfg.get("start_gold", C.START_GOLD))
 	core_hp = int(cfg.get("core_hp", C.CORE_HP))
-	prep_timer = float(cfg.get("prep_time", C.PREP_TIME))
+	_base_prep_time = float(cfg.get("prep_time", C.PREP_TIME))
+	prep_timer = _base_prep_time
 	wave_limit = clampi(int(cfg.get("wave_limit", C.WAVES.size())), 1, C.WAVES.size())
 
 func _notify_platform_ready() -> void:
@@ -356,7 +358,7 @@ func _finish_wave() -> void:
 	if wave_index >= wave_limit:
 		_end_game(true)
 	else:
-		prep_timer = C.PREP_TIME + float(boost_mods.get("prep_bonus", 0.0))
+		prep_timer = _base_prep_time + float(boost_mods.get("prep_bonus", 0.0))
 		_audio_music("prep")
 		ui.set_terrain_enabled(true)
 		var bonus := C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave_index
@@ -1003,7 +1005,7 @@ static func _world_to_cell(pos: Vector3) -> Vector2i:
 		roundi(pos.z / C.CELL + (C.GRID_H - 1) * 0.5))
 
 func _terrain_editable() -> bool:
-	# V0.5：战斗期允许地形改造，敌人会自动按新路线重新寻路（详见 _reroute_live_enemies）
+	# 战斗期允许地形改造，建墙前会为受阻敌人检查可行的接入路径。
 	return not game_over
 
 func _on_terrain_mode_requested(mode: String) -> void:
@@ -1302,6 +1304,7 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 	if not _terrain_editable():
 		_show_toast("当前无法改造地形")
 		return
+	var detours: Dictionary = {}
 	if op == "build_wall":
 		if gold < C.WALL_COST:
 			_show_toast("金币不足 · 建墙需要 %d 金" % C.WALL_COST)
@@ -1309,13 +1312,8 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 		if path_manager.grid.wall_count() >= C.WALL_LIMIT:
 			_show_toast("墙体已达上限 %d/%d" % [C.WALL_LIMIT, C.WALL_LIMIT])
 			return
-		# V0.5：战斗期不允许把墙建在敌人当前所在格，避免敌人卡死在墙里
-		var cell_world := C.grid_to_world(cell.x, cell.y, 0.0)
-		for e in enemies:
-			if is_instance_valid(e) and e.hp > 0.0:
-				if Vector2(e.global_position.x - cell_world.x, e.global_position.z - cell_world.z).length() < 0.55:
-					_show_toast("该格有敌人通过 · 无法建墙")
-					return
+		if not _plan_enemy_detours(cell, detours):
+			return
 	var mid_open_before := path_manager.route_available("mid")
 	if not path_manager.apply_terrain_change(op, cell):
 		var reason := String(path_manager.preview_terrain_change(op, cell).get("reason", "操作失败"))
@@ -1358,24 +1356,33 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 	ui.clear_status_override()
 	_refresh_hud()
 	_recompute_coverage_cache()
-	_reroute_live_enemies()
+	for enemy: DetourEnemy in detours:
+		var points: Array[Vector3] = detours[enemy]
+		enemy.reroute(points)
+		enemy.route_key = path_manager.route_for_detour(points)
+		enemy.bounty_mult = _bounty_for_route(enemy.route_key)
 
-# V0.5：地形变化后，让每个存活敌人按自己所在分支重新接入新路线。
-# 只有仍然可通行的分支才重寻路；被封分支的敌人改走当前主路线，避免卡死。
-func _reroute_live_enemies() -> void:
+# 先检查墙位和受阻敌人的接入路径，失败时不改变地图、金币或敌人状态。
+func _plan_enemy_detours(wall: Vector2i, detours: Dictionary) -> bool:
+	var wall_position := C.grid_to_world(wall.x, wall.y)
 	for e in enemies:
 		if not is_instance_valid(e) or e.hp <= 0.0:
 			continue
-		var key: String = e.route_key
-		var pts: Array[Vector3] = path_manager.route_world_points(key)
-		if pts.is_empty():
-			key = path_manager.get_active_route()
-			pts = path_manager.route_world_points(key)
-			if pts.is_empty():
-				pts = path_manager.get_points()
-		e.route_key = key
-		e.bounty_mult = _bounty_for_route(key)
-		e.reroute(pts)
+		var start := _world_to_cell(e.global_position)
+		var offset := e.global_position - wall_position
+		if start == wall or Vector2(offset.x, offset.z).length_squared() < 0.55 * 0.55:
+			_show_toast("该格有敌人通过 · 无法建墙")
+			return false
+		for i in range(e.path_index, e.path.size()):
+			if _world_to_cell(e.path[i]) != wall:
+				continue
+			var points := path_manager.compute_dynamic_path(start, C.CORE_CELL, wall)
+			if points.is_empty():
+				_show_toast("建墙会困住场上敌人 · 无法建墙")
+				return false
+			detours[e] = points
+			break
+	return true
 
 # V0.4.5：确认地形改动后，按新正式路线重算全部平台×三种塔的覆盖缓存。
 func _recompute_coverage_cache() -> void:
@@ -1676,8 +1683,12 @@ func spawn_build_effect(pos: Vector3) -> void:
 func explode_at(pos: Vector3, radius: float, damage: float) -> void:
 	# 遍历快照：take_damage 致命时会经 died 信号从 enemies 中移除该敌人，
 	# 直接遍历原数组会跳过紧邻的下一个敌人，导致范围内部分敌人漏伤/漏金币。
+	var radius_squared := radius * radius
 	for e in enemies.duplicate():
-		if is_instance_valid(e) and e.global_position.distance_to(pos) <= radius:
+		if not is_instance_valid(e):
+			continue
+		var offset: Vector3 = e.global_position - pos
+		if Vector2(offset.x, offset.z).length_squared() <= radius_squared:
 			e.take_damage(damage)
 	spawn_explosion(pos, true)
 

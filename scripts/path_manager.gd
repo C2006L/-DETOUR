@@ -151,7 +151,8 @@ static func _cell_to_world(cell: Vector2i) -> Vector3:
 # A* 四方向寻路：禁止斜穿墙体/障碍拐角
 # ------------------------------------------------------------
 func calculate_path(src_grid,
-		start: Vector2i = C.ENTRY_CELL, goal: Vector2i = C.CORE_CELL) -> Array[Vector2i]:
+		start: Vector2i = C.ENTRY_CELL, goal: Vector2i = C.CORE_CELL,
+		proposed_wall := Vector2i(-1, -1)) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if src_grid == null or not src_grid.in_bounds(start) or not src_grid.in_bounds(goal):
 		return result
@@ -163,7 +164,7 @@ func calculate_path(src_grid,
 	astar.update()
 	for c in src_grid.cells:
 		var cell = src_grid.cells[c]
-		if not cell.passable or dynamic_blockers.has(c):
+		if not cell.passable or dynamic_blockers.has(c) or c == proposed_wall:
 			astar.set_point_solid(cell.coord, true)
 	var ids := astar.get_id_path(start, goal)
 	for p in ids:
@@ -443,12 +444,29 @@ func set_cell_blocked(cell: Vector2i, blocked: bool) -> void:
 		dynamic_blockers.erase(cell)
 	_rebuild_from_grid()
 
-func compute_dynamic_path(start_cell: Vector2i, goal_cell: Vector2i) -> Array[Vector3]:
-	var cells := calculate_path(grid, start_cell, goal_cell)
+func compute_dynamic_path(start_cell: Vector2i, goal_cell: Vector2i,
+		proposed_wall := Vector2i(-1, -1)) -> Array[Vector3]:
+	var cells := calculate_path(grid, start_cell, goal_cell, proposed_wall)
 	var pts: Array[Vector3] = []
 	for c in cells:
 		pts.append(_cell_to_world(c))
 	return pts
+
+# 用实际接入的分支计算赏金。只剩公共段时沿用当前主路线。
+func route_for_detour(points: Array[Vector3]) -> String:
+	var best_key := active_route
+	var best_length := 0
+	for key: String in route_paths:
+		var cells: Array[Vector2i] = route_paths[key]
+		var length := 0
+		while length < mini(points.size(), cells.size()):
+			if not points[-1 - length].is_equal_approx(_cell_to_world(cells[-1 - length])):
+				break
+			length += 1
+		if length > best_length or (length == best_length and key == active_route):
+			best_length = length
+			best_key = key
+	return best_key
 
 static func _path_length(cells: Array) -> float:
 	var total := 0.0
