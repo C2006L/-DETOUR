@@ -952,14 +952,14 @@ func is_point_over_ui(p: Vector2) -> bool:
 			return true
 	return false
 
-func update_hud(gold: int, hp: int, wave: int, total: int, status: String) -> void:
+func update_hud(gold: int, hp: int, wave: int, total: int, status: String, hp_max: int = C.CORE_HP) -> void:
 	lbl_gold.text = "%d" % gold
-	lbl_core.text = "%d / %d" % [hp, C.CORE_HP]
+	lbl_core.text = "%d / %d" % [hp, hp_max]
 	lbl_core.add_theme_color_override("font_color", RED if hp <= 3 else CYAN)
 	lbl_wave.text = "%d / %d" % [wave, total]
 	lbl_status.text = _resolved_status(status)
 	if _core_bar:
-		_core_bar.ratio = float(hp) / float(C.CORE_HP)
+		_core_bar.ratio = float(hp) / float(hp_max)
 		_core_bar.fill = RED if hp <= 3 else CYAN
 		_core_bar.queue_redraw()
 	if _wave_bar:
@@ -1077,6 +1077,11 @@ func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: 
 	_terrain_detail.text = "格子 (%d, %d)   ·   墙体 %d/%d\n路线：%d → %d 格（%s%d 段 = %s%d 路线格）\n%s" % [
 		cell.x, cell.y, wall_n, C.WALL_LIMIT,
 		int(length_now), int(new_len), sign, int(delta), sign, int(delta), cost_text]
+	var live_access := String(info.get("live_access", ""))
+	if not live_access.is_empty():
+		var connectivity := "连通" if bool(info.get("route_connected")) else (
+			"会断开" if String(info.get("reason")) == C.BLOCKED_WALL_TEXT else "墙位不可用")
+		_terrain_detail.text += "\n全局路线：%s\n场上敌人：%s" % [connectivity, live_access]
 	# V0.5：新开放/关闭的分支提示（优先显示，这是地形改造最关键的战略信息）
 	var opened: String = String(info.get("opened_route", ""))
 	var closed: Array = info.get("closed_routes", [])
@@ -1131,7 +1136,7 @@ func show_terrain_panel(op: String, cell: Vector2i, info: Dictionary, gold_now: 
 	var nlines := 0
 	if _terrain_window_warning.visible:
 		nlines = _terrain_window_warning.text.split("\n").size()
-	var extra := 0 if nlines == 0 else 26 * nlines
+	var extra := 26 * nlines + (36 if not live_access.is_empty() else 0)
 	terrain_panel.offset_bottom = terrain_panel.offset_top + 160 + extra
 	terrain_panel.custom_minimum_size = Vector2(272, 156 + extra)
 

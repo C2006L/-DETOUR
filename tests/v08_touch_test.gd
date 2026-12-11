@@ -13,6 +13,7 @@ var main: Node = null
 func _initialize() -> void:
 	await _run_all()
 	var code := 1 if _errors.size() > 0 else 0
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
 	quit(code)
 
 func ok(cond: bool, name: String, detail: String = "") -> void:

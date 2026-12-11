@@ -84,6 +84,15 @@ func _ready() -> void:
 		_sfx_players.append(_make_player("Sfx%d" % i, -8.0, BUS_SFX))
 	_preload_all()
 
+func _exit_tree() -> void:
+	_kill_fade()
+	var players := [_music, _music_aux, _jingle]
+	players.append_array(_sfx_players)
+	for player: AudioStreamPlayer in players:
+		player.stop()
+		player.stream = null
+	_cache.clear()
+
 func _make_player(node_name: String, db: float, bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.name = node_name

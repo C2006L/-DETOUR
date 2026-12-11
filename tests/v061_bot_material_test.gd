@@ -20,6 +20,7 @@ func _initialize() -> void:
 	print("MESH_COUNT=%d" % meshes.size())
 	if meshes.is_empty():
 		print("FAIL  无 MeshInstance3D")
+		root.free()
 		quit(1)
 		return
 
@@ -58,6 +59,7 @@ func _initialize() -> void:
 				_fail += 1
 
 	print("RESULT FAIL=%d" % _fail)
+	root.free()
 	quit(1 if _fail > 0 else 0)
 
 func _collect(n: Node, out: Array[MeshInstance3D]) -> void:

@@ -23,4 +23,5 @@ func _initialize():
 	var without_ms = float(Time.get_ticks_usec()-t1)/1000.0/ROUNDS
 	print("WITH_BOT_MS=%.3f WITHOUT_BOT_MS=%.3f DELTA=%.3f" % [with_ms, without_ms, with_ms-without_ms])
 	print("RESULT=%s" % ("PASS" if absf(with_ms-without_ms) < 2.0 else "REVIEW"))
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
 	quit(0)

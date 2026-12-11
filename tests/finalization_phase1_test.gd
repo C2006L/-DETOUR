@@ -23,9 +23,11 @@ func _run() -> void:
 	await _check_health_bars()
 	await _check_detour()
 	await _check_stranded_enemy()
+	await _check_core_hud()
 	paused = false
 	unload_current_scene()
 	await process_frame
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
 	print("FINALIZATION PHASE 1: %d PASS / %d FAIL" % [_passes, _failures])
 	quit(1 if _failures else 0)
 
@@ -206,13 +208,41 @@ func _check_stranded_enemy() -> void:
 	var before := battle.gold
 	var old_path := enemy.path.duplicate()
 	var behind := Vector2i(6, 4)
+	var preview := battle._preview_wall(behind)
+	_check(bool(preview["route_connected"]) and bool(preview["ok"]), "wall preview allows a safe live path")
 	battle._execute_terrain("build_wall", behind)
 	_check(battle.path_manager.grid.is_wall(behind) and enemy.path == old_path,
 		"wall behind the enemy preserves its remaining path")
 	var ahead := Vector2i(15, 4)
+	preview = battle._preview_wall(ahead)
+	_check(bool(preview["route_connected"]) and not bool(preview["ok"]),
+		"wall preview separates a connected map from a trapped enemy")
+	battle.ui.show_terrain_panel("build_wall", ahead, preview, battle.gold, 1)
+	_check(not battle.ui.terrain_confirm_enabled() and battle.ui._terrain_detail.text.contains("全局路线：连通")
+		and battle.ui._terrain_detail.text.contains("困住场上敌人"), "wall panel separates the two checks and disables confirmation")
+	await _capture("wall_live_enemy_blocked")
 	battle._execute_terrain("build_wall", ahead)
 	_check(not battle.path_manager.grid.is_wall(ahead) and battle.gold == before - C.WALL_COST
 		and enemy.path == old_path, "wall that would trap a live enemy is rejected without charge")
+	preview = battle._preview_wall(Vector2i(6, 10))
+	_check(not bool(preview["route_connected"]) and not bool(preview["ok"])
+		and preview["live_access"] == "未检查", "a globally disconnected wall is rejected before live-path checks")
+
+func _check_core_hud() -> void:
+	for mode: String in ["standard", "siege", "drill"]:
+		var battle := await _load_battle(mode)
+		var expected := 8 if mode == "siege" else 10
+		_check(battle.ui.lbl_core.text == "%d / %d" % [expected, expected]
+			and is_equal_approx(battle.ui._core_bar.ratio, 1.0)
+			and is_equal_approx(battle.world._core_health_ratio, 1.0), mode + " starts with a full mode-specific core")
+		battle.core_hp -= 2
+		battle._refresh_hud()
+		var ratio := float(expected - 2) / float(expected)
+		_check(battle.ui.lbl_core.text == "%d / %d" % [expected - 2, expected]
+			and is_equal_approx(battle.ui._core_bar.ratio, ratio)
+			and is_equal_approx(battle.world._core_health_ratio, ratio), mode + " HUD and core lighting reflect damage")
+		if mode == "siege":
+			await _capture("siege_core_6_of_8")
 
 func _spawn_at(battle: DetourMain, type: String, cell: Vector2i, route: String = "north") -> DetourEnemy:
 	var enemy := DetourEnemy.new()

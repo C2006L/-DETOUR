@@ -22,6 +22,7 @@ func _initialize() -> void:
 	for layout in ["A", "B", "C"]:
 		await _run_layout(layout)
 	print("LAYOUT PASS: ", pass_count, " FAIL: ", fail_count)
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
 	quit(1 if fail_count > 0 else 0)
 
 func _run_layout(tag: String) -> void:

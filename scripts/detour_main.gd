@@ -12,6 +12,7 @@ var guardian: HazardGuardian = null
 
 var gold: int = C.START_GOLD
 var core_hp: int = C.CORE_HP
+var core_hp_max: int = C.CORE_HP
 var wave_index: int = 0
 var wave_limit: int = C.WAVES.size()
 var session: Node = null
@@ -52,6 +53,7 @@ var _preview_type: String = ""
 var _preview_slot: int = -1
 # V0.4.5：建造确认后的覆盖缓存，供 HUD/测试查询"确认后覆盖数据正确刷新"
 var coverage_cache: Dictionary = {}
+var _wall_preview_paths: Dictionary = {}
 
 # V0.4 地形改造状态机
 enum TerrainMode { NONE, WALL, DEMOLISH }
@@ -105,6 +107,7 @@ func _ready() -> void:
 	path_manager = PathManager.new()
 	path_manager.name = "PathManager"
 	add_child(path_manager)
+	path_manager.path_changed.connect(func() -> void: _wall_preview_paths.clear())
 
 	world = DetourWorld.new()
 	world.name = "World"
@@ -156,7 +159,8 @@ func _apply_session_config() -> void:
 		return
 	var cfg: Dictionary = session.config()
 	gold = int(cfg.get("start_gold", C.START_GOLD))
-	core_hp = int(cfg.get("core_hp", C.CORE_HP))
+	core_hp_max = int(cfg.get("core_hp", C.CORE_HP))
+	core_hp = core_hp_max
 	_base_prep_time = float(cfg.get("prep_time", C.PREP_TIME))
 	prep_timer = _base_prep_time
 	wave_limit = clampi(int(cfg.get("wave_limit", C.WAVES.size())), 1, C.WAVES.size())
@@ -1128,7 +1132,7 @@ func _update_terrain_preview() -> void:
 
 	if terrain_mode == TerrainMode.WALL:
 		var op := "remove_wall" if path_manager.grid.is_wall(cell) else "build_wall"
-		var info := path_manager.preview_terrain_change(op, cell)
+		var info := _preview_wall(cell) if op == "build_wall" else path_manager.preview_terrain_change(op, cell)
 		terrain_op_cell = cell
 		terrain_op_info = info
 		world.hide_rubble_outline()
@@ -1151,7 +1155,7 @@ func _update_terrain_preview() -> void:
 					tint = Color(0.16, 0.92, 0.72)
 			world.show_wall_preview(cell, state, _wall_along_x(cell))
 			world.show_hover_cell(cell, tint)
-			world.draw_predicted_route(info["path"] if ok else [])
+			world.draw_predicted_route(info["path"] if bool(info["route_connected"]) else [])
 			ui.show_terrain_panel(op, cell, info, gold, wall_n)
 			var now_len: int = int(path_manager.get_path_length())
 			var new_len: int = int(info["length"]) if ok else now_len
@@ -1231,7 +1235,7 @@ func _handle_terrain_click(ground: Vector3, confirm_required: bool = false) -> v
 		if path_manager.grid.is_wall(cell):
 			_execute_terrain("remove_wall", cell)
 			return
-		var info := path_manager.preview_terrain_change("build_wall", cell)
+		var info := _preview_wall(cell)
 		if not bool(info["ok"]):
 			var reason := String(info["reason"])
 			ui.set_status_override("非法 · " + reason)
@@ -1312,7 +1316,9 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 		if path_manager.grid.wall_count() >= C.WALL_LIMIT:
 			_show_toast("墙体已达上限 %d/%d" % [C.WALL_LIMIT, C.WALL_LIMIT])
 			return
-		if not _plan_enemy_detours(cell, detours):
+		var blocked := _plan_enemy_detours(cell, detours)
+		if not blocked.is_empty():
+			_show_toast(blocked)
 			return
 	var mid_open_before := path_manager.route_available("mid")
 	if not path_manager.apply_terrain_change(op, cell):
@@ -1362,8 +1368,21 @@ func _execute_terrain(op: String, cell: Vector2i) -> void:
 		enemy.route_key = path_manager.route_for_detour(points)
 		enemy.bounty_mult = _bounty_for_route(enemy.route_key)
 
-# 先检查墙位和受阻敌人的接入路径，失败时不改变地图、金币或敌人状态。
-func _plan_enemy_detours(wall: Vector2i, detours: Dictionary) -> bool:
+func _preview_wall(cell: Vector2i) -> Dictionary:
+	var info := path_manager.preview_terrain_change("build_wall", cell)
+	info["route_connected"] = bool(info["ok"])
+	if not bool(info["ok"]):
+		info["live_access"] = "未检查"
+		return info
+	var blocked := _plan_enemy_detours(cell, {}, _wall_preview_paths)
+	info["live_access"] = "可安全通行" if blocked.is_empty() else blocked
+	if not blocked.is_empty():
+		info["ok"] = false
+		info["reason"] = blocked
+	return info
+
+# 预览可复用同一地形下从同一格出发的路径；正式提交重新检查实时状态。
+func _plan_enemy_detours(wall: Vector2i, detours: Dictionary, path_cache: Dictionary = {}) -> String:
 	var wall_position := C.grid_to_world(wall.x, wall.y)
 	for e in enemies:
 		if not is_instance_valid(e) or e.hp <= 0.0:
@@ -1371,18 +1390,19 @@ func _plan_enemy_detours(wall: Vector2i, detours: Dictionary) -> bool:
 		var start := _world_to_cell(e.global_position)
 		var offset := e.global_position - wall_position
 		if start == wall or Vector2(offset.x, offset.z).length_squared() < 0.55 * 0.55:
-			_show_toast("该格有敌人通过 · 无法建墙")
-			return false
+			return "该格有敌人通过"
 		for i in range(e.path_index, e.path.size()):
 			if _world_to_cell(e.path[i]) != wall:
 				continue
-			var points := path_manager.compute_dynamic_path(start, C.CORE_CELL, wall)
+			var key := Vector4i(wall.x, wall.y, start.x, start.y)
+			if not path_cache.has(key):
+				path_cache[key] = path_manager.compute_dynamic_path(start, C.CORE_CELL, wall)
+			var points: Array[Vector3] = path_cache[key]
 			if points.is_empty():
-				_show_toast("建墙会困住场上敌人 · 无法建墙")
-				return false
+				return "建墙会困住场上敌人"
 			detours[e] = points
 			break
-	return true
+	return ""
 
 # V0.4.5：确认地形改动后，按新正式路线重算全部平台×三种塔的覆盖缓存。
 func _recompute_coverage_cache() -> void:
@@ -1711,10 +1731,10 @@ func _refresh_hud() -> void:
 		status = "准备中 %ds" % maxi(0, int(prep_timer))
 	if boosts_taken > 0:
 		status += " · 强化 ×%d" % boosts_taken
-	ui.update_hud(gold, core_hp, wave_index, wave_limit, status)
+	ui.update_hud(gold, core_hp, wave_index, wave_limit, status, core_hp_max)
 	ui.set_current_path_length(path_manager.get_path_length())
 	ui.set_wall_count(path_manager.grid.wall_count(), C.WALL_LIMIT)
-	world.set_core_health_ratio(float(core_hp) / float(C.CORE_HP))
+	world.set_core_health_ratio(float(core_hp) / float(core_hp_max))
 
 func _audio_music(key: String) -> void:
 	var a := get_node_or_null("/root/AudioDirector")

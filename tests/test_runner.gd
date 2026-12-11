@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_started_ms = Time.get_ticks_msec()
 	await _run_all()
 	var code := 1 if fail_list.size() > 0 else 0
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
 	quit(code)
 
 # ------------------------------------------------------------

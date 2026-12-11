@@ -98,12 +98,11 @@ func _initialize() -> void:
 
 	# --- 核心受击真实链路 ---
 	m.guardian.hit_count = 0
-	var fake = DetourEnemy.new()
-	fake.core_damage = 1
 	# 仅验证事件回调存在，不实际生成敌人（避免污染战斗状态）
 	_check(m.guardian.has_method("on_core_hit"), "核心受击回调接口存在")
 
 	print("RESULT PASS=%d FAIL=%d" % [pass_n, fail_n])
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
 	quit(1 if fail_n > 0 else 0)
 
 func _check(ok: bool, label: String) -> void:

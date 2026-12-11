@@ -16,6 +16,7 @@ func _initialize() -> void:
 	print("SMOKE FAIL: ", fails.size())
 	for f in fails:
 		print("   - ", f)
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
 	quit(1 if fails.size() > 0 else 0)
 
 func _ok(cond: bool, name: String, detail: String = "") -> void:
