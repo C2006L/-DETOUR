@@ -81,10 +81,37 @@ func _run_all() -> void:
 			ok(e.reward == 12, "siege enemy reward scaled")
 		else:
 			ok(false, "siege enemy spawned")
+		siege.call("_start_wave")
+		siege.call("_spawn_enemy", "scout")
+		ok(is_equal_approx(float(siege.enemies.back().max_hp), 43.2), "siege opens at 108% health")
+		siege.wave_index = 7
+		siege.call("_start_wave")
+		ok(siege.spawn_queue.size() == 30 and siege.spawn_queue.back() == "boss"
+			and is_equal_approx(float(siege._spawn_gap_scale), 0.70), "siege wave 8 adds escorts and compresses gaps")
+		siege.call("_spawn_enemy", "scout")
+		ok(is_equal_approx(float(siege.enemies.back().move_speed), 2.4 * 1.28)
+			and siege.enemies.back().reward == 8, "siege wave 8 increases pace without inflating the budget")
+		siege.wave_index = 11
+		siege.call("_start_wave")
+		ok(siege.spawn_queue.count("boss") == 2 and siege.spawn_queue.back() == "boss"
+			and siege.spawn_queue.find("boss") < siege.spawn_queue.size() - 2,
+			"siege mixes one boss into wave 12 and keeps one at the end")
+		siege.wave_index = 12
+		siege.call("_start_wave")
+		siege.call("_spawn_enemy", "scout")
+		ok(is_equal_approx(float(siege.enemies.back().move_speed), 2.4 * 1.42),
+			"siege final stage uses its own pace")
 	else:
 		ok(false, "siege main scene loaded")
 
 	session.select_mode("standard")
+	var config = preload("res://scripts/detour_config.gd")
+	ok(config.wave_clear_reward(5, 16) == 90 and is_equal_approx(config.wave_bounty_scale(5, 16), 1.0),
+		"standard opening rewards remain unchanged")
+	ok(config.wave_clear_reward(12, 16) == 20 and is_equal_approx(config.wave_bounty_scale(12, 16), 0.38),
+		"standard wave 12 applies the final campaign budget")
+	ok(config.wave_clear_reward(7, 8) == 110 and is_equal_approx(config.wave_bounty_scale(7, 8), 1.0)
+		and config.wave_clear_reward(8, 8) == 0, "drill and final rewards retain their original behavior")
 	_report()
 
 func _report() -> void:

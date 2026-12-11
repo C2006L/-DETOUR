@@ -1,6 +1,10 @@
 extends RefCounted
 class_name DetourBoosts
 # ============================================================
+
+const WAR_BOND_GRANT := 80
+const WAR_BOND_BOUNTY_SCALE := 0.80
+const WAR_BOND_WAVES := 2
 # 波间强化的数据和确定性轮转。购买次数和效果由 DetourMain 管理。
 # ============================================================
 
@@ -14,7 +18,7 @@ const CARDS := {
 	"shield": {"name": "应急力场", "tag": "防护", "cost": 130,
 		"desc": "下一波抵消 1 次核心伤害"},
 	"war_bond": {"name": "战争债券", "tag": "经济", "cost": 0, "limit": 1,
-		"desc": "+80 金、下一波击杀收益 -10% · 限 1 次"},
+		"desc": "+80 金、接下来两波击杀收益 -20% · 限 1 次"},
 	"heavy_splash": {"name": "增幅装药", "tag": "火力", "cost": 110, "limit": 1,
 		"desc": "本局重炮溅射 +0.4 格 · 限 1 次"},
 	"cryo": {"name": "低温弹头", "tag": "控场", "cost": 90, "limit": 1,

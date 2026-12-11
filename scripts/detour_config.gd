@@ -230,17 +230,34 @@ const WAVES := [
 	[{"type": "swarm", "count": 14}, {"type": "shield", "count": 4}, {"type": "boss", "count": 1}],
 	[{"type": "scout", "count": 14}, {"type": "mech", "count": 8}, {"type": "shield", "count": 4}],
 	[{"type": "swarm", "count": 16}, {"type": "shield", "count": 6}],
-	[{"type": "shield", "count": 8}, {"type": "boss", "count": 1}],
-	[{"type": "swarm", "count": 18}, {"type": "shield", "count": 6}, {"type": "boss", "count": 2}],
-	[{"type": "mech", "count": 12}, {"type": "swarm", "count": 16}],
-	[{"type": "scout", "count": 16}, {"type": "shield", "count": 8}],
-	[{"type": "swarm", "count": 16}, {"type": "shield", "count": 8}, {"type": "boss", "count": 1}],
-	[{"type": "swarm", "count": 20}, {"type": "shield", "count": 10}, {"type": "boss", "count": 2}],
+	[{"type": "swarm", "count": 6}, {"type": "shield", "count": 8}, {"type": "boss", "count": 1}],
+	[{"type": "swarm", "count": 20}, {"type": "shield", "count": 8}, {"type": "boss", "count": 2}],
+	[{"type": "mech", "count": 12}, {"type": "swarm", "count": 22}, {"type": "shield", "count": 4}],
+	[{"type": "scout", "count": 12}, {"type": "swarm", "count": 14}, {"type": "shield", "count": 10}],
+	[{"type": "swarm", "count": 20}, {"type": "shield", "count": 10}, {"type": "boss", "count": 1}],
+	[{"type": "swarm", "count": 24}, {"type": "shield", "count": 12}, {"type": "mech", "count": 4}, {"type": "boss", "count": 2}],
 ]
 const PREP_TIME := 12.0
-# 每波通关奖励：基础 40 + 波次序号 × 10（后期需要更多金币撑住塔的数量）
+# 演练与完整战役的前五波继续使用基准奖励。
 const WAVE_CLEAR_BONUS_BASE := 40
 const WAVE_CLEAR_BONUS_STEP := 10
+# 波次 -> [击杀赏金倍率, 固定清波奖励]。
+const CAMPAIGN_REWARDS := {
+	6: [0.80, 80], 7: [0.65, 65], 8: [0.55, 55], 9: [0.47, 45], 10: [0.45, 35],
+	11: [0.41, 25], 12: [0.38, 20], 13: [0.35, 15], 14: [0.34, 10], 15: [0.32, 5],
+	16: [0.32, 0],
+}
+const CAMPAIGN_SPAWN_GAPS := {10: 0.92, 11: 0.90, 12: 0.84, 13: 0.76, 14: 0.80, 15: 0.76, 16: 0.72}
+
+static func wave_bounty_scale(wave: int, wave_limit: int) -> float:
+	return float(CAMPAIGN_REWARDS[wave][0]) if wave_limit == WAVES.size() and CAMPAIGN_REWARDS.has(wave) else 1.0
+
+static func wave_clear_reward(wave: int, wave_limit: int) -> int:
+	if wave >= wave_limit:
+		return 0
+	if wave_limit == WAVES.size() and CAMPAIGN_REWARDS.has(wave):
+		return int(CAMPAIGN_REWARDS[wave][1])
+	return WAVE_CLEAR_BONUS_BASE + WAVE_CLEAR_BONUS_STEP * wave
 
 # ---------------- 资源 ----------------
 const START_GOLD := 300

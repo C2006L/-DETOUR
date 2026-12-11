@@ -80,7 +80,7 @@ func _buy(battle: DetourMain, id: String) -> void:
 	var before := battle.gold
 	var count := battle.boosts_taken
 	battle._choose_boost(id)
-	var credit := 80 if id == "war_bond" else 0
+	var credit := BOOSTS.WAR_BOND_GRANT if id == "war_bond" else 0
 	check(battle.gold == before - int(BOOSTS.CARDS[id]["cost"]) + credit
 		and battle.boosts_taken == count + 1 and not battle.is_boost_pending(), id + " exact purchase")
 
@@ -206,17 +206,22 @@ func _check_bond(from_wave: int) -> void:
 	check(_offer(battle, "war_bond", from_wave), "war bond offered from wave %d" % (from_wave + 1))
 	var before := battle.gold
 	battle._choose_boost("war_bond")
-	check(battle.gold == before + 80 and is_equal_approx(battle.income_mult, 0.9), "bond grants an immediate 80 with next-wave penalty")
-	battle._start_wave()
-	battle._spawn_enemy("boss")
-	var enemy: DetourEnemy = battle.enemies.back()
-	var normal := roundi(enemy.reward * enemy.bounty_mult)
-	var penalized := roundi(enemy.reward * enemy.bounty_mult * 0.9)
-	var before_kill := battle.gold
-	enemy.take_damage(100000)
-	check(battle.gold - before_kill == penalized and penalized < normal, "bond discounts actual kill payout")
-	var before_clear := battle.gold
-	battle._finish_wave()
-	check(battle.gold - before_clear == C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * battle.wave_index
-		and is_equal_approx(battle.income_mult, 1.0), "bond does not discount the fixed reward and expires")
+	check(battle.gold == before + 80 and is_equal_approx(battle.income_mult, 0.80)
+		and battle._bond_waves_remaining == 2, "bond pays 80 upfront and sets two penalized waves")
+	for offset in range(2):
+		battle._start_wave()
+		battle._spawn_enemy("boss")
+		var enemy: DetourEnemy = battle.enemies.back()
+		var base := enemy.reward * enemy.bounty_mult * C.wave_bounty_scale(battle.wave_index, battle.wave_limit)
+		var before_kill := battle.gold
+		enemy.take_damage(100000)
+		check(battle.gold - before_kill == roundi(base * 0.80) and roundi(base * 0.80) < roundi(base),
+			"bond discounts actual kill payout on offset %d" % offset)
+		var before_clear := battle.gold
+		battle._finish_wave()
+		check(battle.gold - before_clear == C.wave_clear_reward(battle.wave_index, battle.wave_limit),
+			"bond leaves the fixed reward intact on offset %d" % offset)
+		check(battle._bond_waves_remaining == 1 - offset
+			and is_equal_approx(battle.income_mult, 0.80 if offset == 0 else 1.0),
+			"bond advances or expires on offset %d" % offset)
 	check(not _offer(battle, "war_bond"), "bond unavailable after one use")

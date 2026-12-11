@@ -20,10 +20,12 @@ var wave_active: bool = false
 var game_over: bool = false
 var prep_timer: float = C.PREP_TIME
 var _base_prep_time: float = C.PREP_TIME
+var _spawn_gap_scale: float = 1.0
 
 # V1.0 波间强化：运行时修正只作用于本局，跳过时保持 V0.9 原始数值。
 var boost_mods: Dictionary = {}
 var income_mult: float = 1.0
+var _bond_waves_remaining: int = 0
 var shield_charges: int = 0
 var early_bonus_total: int = 0
 var boosts_taken: int = 0
@@ -281,7 +283,7 @@ func _tick_spawns(delta: float) -> void:
 		return
 	var type: String = spawn_queue.pop_front()
 	_spawn_enemy(type)
-	spawn_timer = float(C.ENEMIES[type].get("gap", 1.0))
+	spawn_timer = float(C.ENEMIES[type].get("gap", 1.0)) * _spawn_gap_scale
 
 func _spawn_enemy(type: String) -> void:
 	var enemy := DetourEnemy.new()
@@ -313,8 +315,16 @@ func _apply_difficulty_to_enemy(enemy: DetourEnemy) -> void:
 		return
 	var cfg: Dictionary = session.config()
 	var hp_scale := float(cfg.get("hp_scale", 1.0))
+	var opening: Array = cfg.get("opening_hp_scales", [])
+	if wave_index >= 1 and wave_index <= opening.size():
+		hp_scale = float(opening[wave_index - 1])
 	var speed_scale := float(cfg.get("speed_scale", 1.0))
 	var reward_scale := float(cfg.get("reward_scale", 1.0))
+	if wave_index >= 8:
+		reward_scale = float(cfg.get("late_reward_scale", reward_scale))
+		speed_scale = float(cfg.get("late_speed_scale", speed_scale))
+	if wave_index >= 13:
+		speed_scale = float(cfg.get("final_speed_scale", speed_scale))
 	if not is_equal_approx(hp_scale, 1.0):
 		enemy.max_hp *= hp_scale
 		enemy.hp = enemy.max_hp
@@ -322,6 +332,18 @@ func _apply_difficulty_to_enemy(enemy: DetourEnemy) -> void:
 		enemy.move_speed *= speed_scale
 	if not is_equal_approx(reward_scale, 1.0):
 		enemy.reward = maxi(1, roundi(float(enemy.reward) * reward_scale))
+
+func wave_groups(wave: int) -> Array:
+	var groups: Array = C.WAVES[wave - 1]
+	if session == null or not session.has_method("config"):
+		return groups
+	var extras: Dictionary = session.config().get("extra_enemies", {}).get(wave, {})
+	if extras.is_empty():
+		return groups
+	groups = groups.duplicate(true)
+	for group in groups:
+		group["count"] += int(extras.get(group["type"], 0))
+	return groups
 
 func _start_wave() -> void:
 	if wave_index >= wave_limit or game_over:
@@ -332,10 +354,13 @@ func _start_wave() -> void:
 	_discard_terrain_preview()
 	_clear_tap_stage()
 	wave_index += 1
+	_spawn_gap_scale = float(C.CAMPAIGN_SPAWN_GAPS.get(wave_index, 1.0))
+	if wave_index >= 8 and session != null and session.has_method("config"):
+		_spawn_gap_scale *= float(session.config().get("late_gap_scale", 1.0))
 	_audio_sfx("wave_start")
 	wave_active = true
 	spawn_queue.clear()
-	var groups: Array = C.WAVES[wave_index - 1]
+	var groups := wave_groups(wave_index)
 	var max_count := 0
 	for g in groups:
 		max_count = maxi(max_count, int(g["count"]))
@@ -343,18 +368,23 @@ func _start_wave() -> void:
 		for g in groups:
 			if i < int(g["count"]):
 				spawn_queue.append(String(g["type"]))
-	# BOSS 压轴：把 boss 从队列里抽出来放到最后，避免开局直接被抢脸
+	# BOSS 通常压轴。高压双 BOSS 波让其中一只带领中段部队，另一只仍压轴。
 	var bosses: Array[String] = []
 	for t in spawn_queue.duplicate():
 		if bool(C.ENEMIES[t].get("boss", false)):
 			bosses.append(t)
+	var boss_count := bosses.size()
 	for t in bosses:
 		spawn_queue.erase(t)
+	if bosses.size() > 1 and session != null and session.has_method("config"):
+		var mixed_from := int(session.config().get("mixed_boss_from_wave", wave_limit + 1))
+		if wave_index >= mixed_from:
+			spawn_queue.insert(floori(spawn_queue.size() / 3.0), bosses.pop_front())
 	spawn_queue.append_array(bosses)
-	_audio_music("boss" if not bosses.is_empty() else "battle")
-	if not bosses.is_empty():
+	_audio_music("boss" if boss_count > 0 else "battle")
+	if boss_count > 0:
 		_audio_sfx("boss_warn")
-		_show_toast("侦测到攻城核心信号 · 本波 BOSS ×%d" % bosses.size())
+		_show_toast("侦测到攻城核心信号 · 本波 BOSS ×%d" % boss_count)
 	spawn_timer = 0.5
 
 func _finish_wave() -> void:
@@ -366,7 +396,7 @@ func _finish_wave() -> void:
 		prep_timer = _base_prep_time
 		_audio_music("prep")
 		ui.set_terrain_enabled(true)
-		var bonus := C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave_index
+		var bonus := C.wave_clear_reward(wave_index, wave_limit)
 		gold += bonus
 		_show_toast("第 %d 波结束 · 奖励 %d 金" % [wave_index, bonus])
 		_offer_boosts()
@@ -432,7 +462,7 @@ func _choose_boost(id: String) -> void:
 	_boost_purchases[id] = int(_boost_purchases.get(id, 0)) + 1
 	_apply_boost(id)
 	_dismiss_boost_panel()
-	var receipt := "+80 金 · 下一波击杀收益 -10%" if id == "war_bond" else "-%d 金" % cost
+	var receipt := "+80 金 · 接下来两波击杀收益 -20%" if id == "war_bond" else "-%d 金" % cost
 	_show_toast("已启用「%s」 · %s" % [String(card.get("name", id)), receipt])
 	_refresh_hud()
 
@@ -453,8 +483,9 @@ func _apply_boost(id: String) -> void:
 		"shield":
 			shield_charges = 1
 		"war_bond":
-			gold += 80
-			income_mult = 0.9
+			gold += BOOSTS.WAR_BOND_GRANT
+			income_mult = BOOSTS.WAR_BOND_BOUNTY_SCALE
+			_bond_waves_remaining = BOOSTS.WAR_BOND_WAVES
 		"heavy_splash":
 			boost_mods["splash_bonus"] = 0.4
 		"cryo":
@@ -463,7 +494,9 @@ func _apply_boost(id: String) -> void:
 	_apply_run_mods_to_towers()
 
 func _clear_wave_boosts() -> void:
-	income_mult = 1.0
+	_bond_waves_remaining = 0 if game_over else maxi(0, _bond_waves_remaining - 1)
+	if _bond_waves_remaining == 0:
+		income_mult = 1.0
 	shield_charges = 0
 	if float(boost_mods["damage_mult"]) != 1.0:
 		boost_mods["damage_mult"] = 1.0
@@ -477,7 +510,7 @@ func _apply_run_mods_to_towers() -> void:
 
 # ------------------------------------------------------------
 func _on_enemy_died(enemy: DetourEnemy) -> void:
-	var bounty := enemy.bounty_mult * income_mult * _wall_bounty_mult()
+	var bounty := enemy.bounty_mult * income_mult * _wall_bounty_mult() * C.wave_bounty_scale(wave_index, wave_limit)
 	gold += maxi(1, roundi(float(enemy.reward) * bounty))
 	_kills += 1
 	_audio_sfx("enemy_die", 0.08)

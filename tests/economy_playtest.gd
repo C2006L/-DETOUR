@@ -56,6 +56,9 @@ func _initialize() -> void:
 		var pair := arg.split("=", true, 1)
 		if pair.size() == 2:
 			options[pair[0]] = pair[1]
+	if options.get("--bond-projection", "") == "1":
+		await _project_bonds()
+		return
 	if options.has("--policy"):
 		await _run_comparison(String(options.get("--mode", "standard")), String(options["--policy"]),
 			String(options.get("--capture-result", "")))
@@ -82,10 +85,40 @@ func _load() -> void:
 	await process_frame
 	m = current_scene
 
+# Hold the standard two-route layout and assume every enemy is defeated.
+# The regular economy matches separately measure the selected card in live combat.
+func _project_bonds() -> void:
+	root.get_node("DetourSession").select_mode("standard")
+	await _load()
+	var payouts: Array = []
+	for wave in range(1, m.wave_limit + 1):
+		m._start_wave()
+		var amounts := [0, 0, 0]
+		for kind: String in m.spawn_queue:
+			var route: String = m.path_manager.pick_route_for_spawn()
+			var base := float(C.ENEMIES[kind]["reward"]) * float(m._bounty_for_route(route)) \
+				* C.wave_bounty_scale(wave, m.wave_limit)
+			amounts[0] += maxi(1, roundi(base))
+			amounts[1] += maxi(1, roundi(base * 0.90))
+			amounts[2] += maxi(1, roundi(base * 0.80))
+		payouts.append(amounts)
+		m.spawn_queue.clear()
+		m._finish_wave()
+	for i in range(payouts.size()):
+		var row: Array = payouts[i]
+		var lost_a: int = row[0] - row[2]
+		if i + 1 < payouts.size():
+			lost_a += int(payouts[i + 1][0]) - int(payouts[i + 1][2])
+		print("BOND_ROW ", JSON.stringify({"wave": i + 1, "normal": row[0],
+			"original_net": 80 - (row[0] - row[1]), "a_net": 80 - lost_a,
+			"b_net": 35 - (row[0] - row[1])}))
+	await preload("res://tests/audio_test_shutdown.gd").drain(self)
+	quit()
+
 # Each policy reuses the same build order and spends only actual session funds.
 func _run_comparison(mode: String, policy: String, capture_path: String) -> void:
 	var session = root.get_node("DetourSession")
-	if not session.MODES.has(mode) or policy not in ["skip", "normal", "economy", "tower", "late_bond"]:
+	if not session.MODES.has(mode) or policy not in ["skip", "normal", "economy", "tower", "late_bond", "hold_late"]:
 		push_error("Unknown economy mode or policy")
 		quit(2)
 		return
@@ -100,9 +133,11 @@ func _run_comparison(mode: String, policy: String, capture_path: String) -> void
 		var hp_before: int = m.core_hp
 		var kills_before: int = m._kills
 		var leaked_before: int = m.leaked
-		var cost := _spend(plan, done, wave)
+		var hold := policy == "hold_late" and wave >= 12
+		var cost := {"build": 0, "upgrade": 0} if hold else _spend(plan, done, wave)
 		var after_build: int = m.gold
-		var card := _choose_for_policy(policy, wave)
+		var wave_policy := ("skip" if hold else "normal") if policy == "hold_late" else policy
+		var card := _choose_for_policy(wave_policy, wave)
 		var card_cost := int(BOOSTS.card(card).get("cost", 0))
 		var supply: int = m.gold - after_build + card_cost
 		var before_start: int = m.gold
@@ -110,17 +145,22 @@ func _run_comparison(mode: String, policy: String, capture_path: String) -> void
 		var early: int = m.gold - before_start
 		var after_start: int = m.gold
 		var frames := 0
+		var peak_alive := 0
+		var closest_progress := 0.0
 		while m.wave_active and not m.game_over and frames < 12000:
 			await process_frame
 			frames += 1
+			peak_alive = maxi(peak_alive, m.enemies.size())
+			for enemy: DetourEnemy in m.enemies:
+				closest_progress = maxf(closest_progress, enemy.progress)
 		if m.wave_active:
 			push_error("Wave %d did not finish within the frame budget" % wave)
 			quit(2)
 			return
-		var fixed := 0 if m.game_over else C.WAVE_CLEAR_BONUS_BASE + C.WAVE_CLEAR_BONUS_STEP * wave
+		var fixed := 0 if m.game_over else C.wave_clear_reward(wave, m.wave_limit)
 		var settlements: int = m._kills - kills_before + m.leaked - leaked_before
 		var expected := 0
-		for group in C.WAVES[wave - 1]:
+		for group in m.wave_groups(wave):
 			expected += int(group["count"])
 		if (not m.game_over or m.core_hp > 0) and settlements != expected:
 			push_error("Wave %d settlement count differs from its configuration" % wave)
@@ -134,6 +174,9 @@ func _run_comparison(mode: String, policy: String, capture_path: String) -> void
 			"boost": card, "boost_cost": card_cost, "supply": supply, "early": early,
 			"kills": m._kills - kills_before, "kill_gold": m.gold - after_start - fixed,
 			"fixed": fixed, "closing": m.gold, "hp_before": hp_before, "hp": m.core_hp,
+			"enemies": expected, "spawned": expected - m.spawn_queue.size(), "settled": settlements,
+			"completed": settlements == expected and m.core_hp > 0,
+			"peak_alive": peak_alive, "closest_progress": closest_progress,
 			"leaked": m.leaked - leaked_before, "towers": m.towers.size(), "levels": levels}))
 		if m.game_over:
 			break
